@@ -199,6 +199,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
    2. combo boxes: a focused combo opens on Enter at its selected item, Tab, Shift+Tab, Up and Down move with the highlight, Enter selects, closes and returns the focus.
 10. Re-run the [focusable-components checks](#focusable-components) (1) to (13) on `ExampleFocusScreen`.
 11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`.
+12. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
 
 ## Not Covered by the Examples
 
@@ -210,3 +211,4 @@ These paths have no example control or are not observable in the examples; they 
 4. The wheel withholding from the game over an enabled canvas: the jME examples disable the fly camera and no LWJGL example reads the wheel, so it is verified by review only.
 5. Content or a panel that changes height in every frame, so a scroll request is never reached and stays applied: `PanelScrollTrackerTest` and review only (the growing content of panel scroll position check (8) settles after each press).
 6. Enter that confirms an IME composition: it is expected to be consumed by the IME and not to submit the input, which can be checked only where an IME is available (not verified yet).
+7. The order of overlapping top-level panels (a later one in the layout covers an earlier one, also for clicks, and a click raises neither): no example screen has two top-level panels, so it is verified by review only.

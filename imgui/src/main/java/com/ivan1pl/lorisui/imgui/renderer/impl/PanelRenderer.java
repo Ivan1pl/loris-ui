@@ -12,6 +12,7 @@ import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.style.StyleApplier;
 import imgui.ImGui;
 import imgui.flag.*;
+import imgui.internal.ImGuiWindow;
 import imgui.type.ImBoolean;
 
 import java.io.IOException;
@@ -44,6 +45,8 @@ public class PanelRenderer extends Renderer<Panel> {
     private final ImBoolean modalPopupOpen = new ImBoolean();
     private final ButtonInputTracker buttonInputTracker = new ButtonInputTracker();
     private final PanelScrollTracker panelScrollTracker = new PanelScrollTracker();
+    private int topLevelFrame = -1;
+    private String previousTopLevelWindow;
 
     @Override
     public void render(Panel component, int w, int h, RendererProvider rendererProvider,
@@ -93,6 +96,7 @@ public class PanelRenderer extends Renderer<Panel> {
                     ImGui.setNextWindowPos(component.getX(w, h), component.getY(w, h), ImGuiCond.Always, 0f, 0f);
                     ImGui.setNextWindowSize(component.getWidth(w, h), component.getHeight(w, h), ImGuiCond.Always);
                     ImGui.begin(id, TRUE, flags);
+                    drawAbovePreviousTopLevelPanel(id, frame);
                 } else {
                     ImGui.setNextWindowPos(Integer.MAX_VALUE, Integer.MAX_VALUE, ImGuiCond.Always, 0f, 0f);
                     ImGui.setNextWindowSize(1, 1, ImGuiCond.Always);
@@ -232,6 +236,29 @@ public class PanelRenderer extends Renderer<Panel> {
             }
             styleStack.popStyles(startDepth);
         }
+    }
+
+    // Called immediately after the Begin of an open top-level panel. Dear ImGui creates a NoBringToFrontOnFocus
+    // window behind every other window and never raises it, so a panel found behind the top-level panel drawn before
+    // it in the frame is moved directly above that panel. The earlier window is looked up by name on every call,
+    // because after a new Dear ImGui context the remembered frame can be reached again with other windows.
+    private void drawAbovePreviousTopLevelPanel(String name, int frame) {
+        if (frame == topLevelFrame) {
+            ImGuiWindow window = imgui.internal.ImGui.getCurrentWindow();
+            ImGuiWindow previous = imgui.internal.ImGui.findWindowByName(previousTopLevelWindow);
+            if (previous.isValidPtr() && isBehind(window, previous)) {
+                // Directly behind the previous panel first, then the two neighbors swap places
+                imgui.internal.ImGui.bringWindowToDisplayBehind(window, previous);
+                imgui.internal.ImGui.bringWindowToDisplayBehind(previous, window);
+            }
+        }
+        topLevelFrame = frame;
+        previousTopLevelWindow = name;
+    }
+
+    private static boolean isBehind(ImGuiWindow window, ImGuiWindow other) {
+        int index = imgui.internal.ImGui.findWindowDisplayIndex(window);
+        return index < imgui.internal.ImGui.findWindowDisplayIndex(other);
     }
 
     // Called immediately before the Begin of the window that scrolls, with no other window begun in between

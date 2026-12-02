@@ -40,6 +40,9 @@ public interface Backend {
      * {@link com.ivan1pl.lorisui.api.screen.LorisScreen#layout() LorisScreen.layout()} (an empty list before the
      * first layout completes). Backends must not modify the list.
      *
+     * <p>Top-level panels that overlap are drawn in list order: a panel covers the panels before it in the list
+     * and takes the pointer input where they overlap. Clicking a panel does not bring it to the front.
+     *
      * @param w                 screen width in logical window coordinates
      * @param h                 screen height in logical window coordinates
      * @param components        top-level components to draw, in order; must not be null
