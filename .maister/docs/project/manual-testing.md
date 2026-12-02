@@ -159,6 +159,24 @@ On `ExampleScrollScreen` (reached through "Scroll" on `ExampleFocusScreen`), on 
 
 The panel scroll position checks have not been verified yet (pending the first manual pass).
 
+## Text Wrap Modes
+
+What this covers: `TextRenderer` with `TextFitting` against Dear ImGui's real fonts and text measurement (where lines end, the height of wrapped text, the alignment of every line, the text area of a width of 0 or less) and the unchanged drawing of text that is not wrapped.
+
+On all six examples, on `ExampleScreen`:
+
+1. "Tab 1" (`WORD_WRAP`): below the heading and an empty line, the paragraph is broken after whole words, no line is cut off at the right or reaches under the scrollbar, and the lines are as close together as those of "Tab 3".
+2. "Tab 2" (`ELLIPSIS`): below the heading and an empty line, the paragraph is one line that ends with `...` left of the scrollbar.
+3. "Tab 3", the labels and the button and tab texts (`NO_WRAP`) look as before: "Tab 3" keeps its own line breaks, and the button and tab texts are centered.
+4. Make temporary, uncommitted changes to the text of "Tab 1", and revert them afterwards:
+    1. width 100: more and shorter lines, still broken after whole words;
+    2. width 100 and a word in the text that is wider than that: the word starts on a new line and is broken inside, and its last part is followed by the next words;
+    3. width 300 with `Align.CENTER`, then `Align.RIGHT`, in both wrap modes: every line is centered or right-aligned on its own, and with `ELLIPSIS` and `RIGHT` the dots end at the right edge of the 300 px;
+    4. width 0: the lines end left of the scrollbar;
+    5. a `color`: every line has it.
+
+Checks (1), (3) and (4.4), and (4.2) and (4.3) in part (a word broken at width 200; `WORD_WRAP` with `CENTER` and `RIGHT`, `ELLIPSIS` with `RIGHT`), were last verified with Dear ImGui 1.92.7 on the GLFW + OpenGL 3 example (2026-12-02), where text that is not wrapped was also compared pixel by pixel with its drawing before the wrap modes existed; the other checks and examples are pending.
+
 ## Canvas
 
 What this covers: `CanvasRenderer` (hit-testing, `itemHoverable`, the wheel-consuming child), the native canvas texture paths of the four backends (create, partial update, GL state restore, SDL_GPU and Vulkan uploads, eviction and release) and the wheel withholding in the hosts (see [Not Covered](#not-covered-by-the-examples)).
@@ -199,7 +217,8 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
    2. combo boxes: a focused combo opens on Enter at its selected item, Tab, Shift+Tab, Up and Down move with the highlight, Enter selects, closes and returns the focus.
 10. Re-run the [focusable-components checks](#focusable-components) (1) to (13) on `ExampleFocusScreen`.
 11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`.
-12. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
+12. Re-check the text area assumption of `TextRenderer`: a child window begun with a width of 0 or less is as wide as the available content width plus that width, at least 4 px; then re-run the [text wrap mode checks](#text-wrap-modes).
+13. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
 
 ## Not Covered by the Examples
 

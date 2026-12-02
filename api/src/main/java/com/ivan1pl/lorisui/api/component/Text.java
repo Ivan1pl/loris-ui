@@ -21,14 +21,16 @@ public class Text implements Component {
     private final Function<BundleKeyResolver, String> text;
     private final IntUnaryOperator width;
     private final Align align;
+    private final WrapMode wrapMode;
     private final Font font;
     private final Supplier<Color> color;
 
-    private Text(Function<BundleKeyResolver, String> text, IntUnaryOperator width, Align align, Font font,
-                 Supplier<Color> color) {
+    private Text(Function<BundleKeyResolver, String> text, IntUnaryOperator width, Align align, WrapMode wrapMode,
+                 Font font, Supplier<Color> color) {
         this.text = text;
         this.width = width;
         this.align = align;
+        this.wrapMode = wrapMode;
         this.font = font;
         this.color = color;
     }
@@ -62,6 +64,15 @@ public class Text implements Component {
      */
     public Align getAlign() {
         return align;
+    }
+
+    /**
+     * Returns how the text is fit into the width of its text area.
+     *
+     * @return the wrap mode; never {@code null}
+     */
+    public WrapMode getWrapMode() {
+        return wrapMode;
     }
 
     /**
@@ -105,18 +116,41 @@ public class Text implements Component {
     }
 
     /**
+     * How a {@link Text} handles a line that is wider than its text area. The text area is as wide as the width of
+     * the text component or, when that is 0 or less, as wide as the backend chooses. Line breaks contained in the
+     * text are kept in every mode.
+     */
+    public enum WrapMode {
+        /** Draws the text as it is; the part that does not fit in the text area is cut off. */
+        NO_WRAP,
+        /**
+         * Shortens every line that does not fit and ends it with three dots ({@code ...}). Each line is aligned on
+         * its own.
+         */
+        ELLIPSIS,
+        /**
+         * Continues a line that does not fit on the next line, so the text takes as many lines as it needs. A line
+         * is broken after the last word that fits; when even its first word does not fit, the line is broken inside
+         * that word. Each line is aligned on its own.
+         */
+        WORD_WRAP
+    }
+
+    /**
      * Builder for {@link Text}, obtained from {@link Text#builder()}.
      * <p>
      * The width is required: set it with one of the {@code width} methods before calling {@link #build()}. The text
      * is optional; a text component with no text draws an empty string. The {@code text} and {@code localizedText}
      * methods replace the text set so far, and the {@code append} and {@code appendLocalized} methods add a piece to
-     * its end. Unless set, the text is aligned to the left and drawn with the toolkit's default font and color.
+     * its end. Unless set, the text is aligned to the left, not wrapped and drawn with the toolkit's default font and
+     * color.
      */
     public static class Builder {
         // null means "nothing set yet", so append* starts a new composition instead of extending one
         private Function<BundleKeyResolver, String> text;
         private IntUnaryOperator width;
         private Align align = Align.LEFT;
+        private WrapMode wrapMode = WrapMode.NO_WRAP;
         private Font font;
         private Supplier<Color> color = () -> null;
 
@@ -295,6 +329,18 @@ public class Text implements Component {
         }
 
         /**
+         * Sets how the text is fit into the width of its text area. The default is {@link WrapMode#NO_WRAP}.
+         *
+         * @param wrapMode the wrap mode; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code wrapMode} is null
+         */
+        public Builder wrapMode(WrapMode wrapMode) {
+            this.wrapMode = Objects.requireNonNull(wrapMode, "wrapMode");
+            return this;
+        }
+
+        /**
          * Sets the font used to draw the text.
          *
          * @param font the font, or {@code null} to keep the toolkit default
@@ -335,7 +381,7 @@ public class Text implements Component {
          * @throws NullPointerException if {@code width} was never set
          */
         public Text build() {
-            return new Text(text, Objects.requireNonNull(width, "width"), align, font, color);
+            return new Text(text, Objects.requireNonNull(width, "width"), align, wrapMode, font, color);
         }
     }
 }

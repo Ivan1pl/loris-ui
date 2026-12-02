@@ -52,7 +52,23 @@ class TextTest {
                 () -> assertNullPointer("text", () -> builder.text((Supplier<String>) null)),
                 () -> assertNullPointer("key", () -> builder.localizedText((String) null)),
                 () -> assertNullPointer("key", () -> builder.appendLocalized((String) null)),
-                () -> assertNullPointer("align", () -> builder.align(null)));
+                () -> assertNullPointer("align", () -> builder.align(null)),
+                () -> assertNullPointer("wrapMode", () -> builder.wrapMode(null)));
+    }
+
+    @Test
+    void shouldNotWrapUnlessWrapModeIsSet() {
+        Text unset = Text.builder()
+                .width(100)
+                .build();
+        Text wrapped = Text.builder()
+                .width(100)
+                .wrapMode(Text.WrapMode.WORD_WRAP)
+                .build();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(Text.WrapMode.NO_WRAP, unset.getWrapMode()),
+                () -> Assertions.assertEquals(Text.WrapMode.WORD_WRAP, wrapped.getWrapMode()));
     }
 
     @Test

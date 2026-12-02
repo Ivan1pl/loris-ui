@@ -11,12 +11,15 @@ import imgui.ImVec2;
 import imgui.flag.ImGuiCol;
 import imgui.flag.ImGuiWindowFlags;
 
+import java.util.List;
+
 public class TextRenderer extends Renderer<Text> {
     private static final int FLAGS_CHILD =
             ImGuiWindowFlags.NoMove |
             ImGuiWindowFlags.NoTitleBar |
             ImGuiWindowFlags.NoResize |
             ImGuiWindowFlags.NoBackground;
+    private static final float MIN_CHILD_WIDTH = 4f;
 
     private final ImVec2 textSize = new ImVec2();
 
@@ -32,29 +35,61 @@ public class TextRenderer extends Renderer<Text> {
 
     private void doRender(Text component, int w, BundleKeyResolver bundleKeyResolver, boolean enableInput) {
         int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
-        String text = component.getText(bundleKeyResolver);
-        ImGui.calcTextSize(textSize, text, false, Float.POSITIVE_INFINITY);
-        // alignTextToFramePadding offsets the text by the vertical frame padding, so it is added on both sides
-        float height = textSize.y + 2f * ImGui.getStyle().getFramePaddingY();
-        ImGui.beginChild(component + "_text", component.getWidth(w), height, false, flags);
-        if (component.getWidth(w) > 0 &&
-                (component.getAlign() == Text.Align.RIGHT || component.getAlign() == Text.Align.CENTER)) {
-            float dummySize = component.getWidth(w) - textSize.x;
-            if (component.getAlign() == Text.Align.CENTER) {
-                dummySize /= 2f;
-            }
-            ImGui.dummy(dummySize, 0);
-            ImGui.sameLine(dummySize, 0);
+        int width = component.getWidth(w);
+        List<String> blocks = fitText(component.getText(bundleKeyResolver), component.getWrapMode(), width);
+        // The text is drawn below a vertical frame padding, like text aligned to a framed widget, and the same
+        // padding follows it.
+        float padding = ImGui.getStyle().getFramePaddingY();
+        float height = 2f * padding;
+        for (String block : blocks) {
+            height += measure(block).y;
         }
-        ImGui.alignTextToFramePadding();
+        ImGui.beginChild(component + "_text", width, height, false, flags);
         Color color = component.getColor();
-        if (color == null) {
-            ImGui.textUnformatted(text);
-        } else {
+        if (color != null) {
             ImGui.pushStyleColor(ImGuiCol.Text, color.getR(), color.getG(), color.getB(), color.getA());
-            ImGui.textUnformatted(text);
+        }
+        float y = padding;
+        for (String block : blocks) {
+            ImVec2 size = measure(block);
+            ImGui.setCursorPos(alignOffset(component.getAlign(), width, size.x), y);
+            ImGui.textUnformatted(block);
+            y += size.y;
+        }
+        if (color != null) {
             ImGui.popStyleColor();
         }
         ImGui.endChild();
+    }
+
+    // The blocks of text to draw below each other, each aligned on its own: the whole text when it is not wrapped,
+    // otherwise its fitted lines.
+    private List<String> fitText(String text, Text.WrapMode wrapMode, int width) {
+        return switch (wrapMode) {
+            case NO_WRAP -> List.of(text);
+            case ELLIPSIS -> TextFitting.ellipsize(text, areaWidth(width), line -> measure(line).x);
+            case WORD_WRAP -> TextFitting.wrap(text, areaWidth(width), line -> measure(line).x);
+        };
+    }
+
+    // The width Dear ImGui gives the child window: a width of 0 or less is relative to the available width.
+    private static float areaWidth(int width) {
+        return width > 0 ? width : Math.max(ImGui.getContentRegionAvailX() + width, MIN_CHILD_WIDTH);
+    }
+
+    private static float alignOffset(Text.Align align, int width, float textWidth) {
+        if (width <= 0) {
+            return 0f;
+        }
+        return switch (align) {
+            case LEFT -> 0f;
+            case RIGHT -> width - textWidth;
+            case CENTER -> (width - textWidth) / 2f;
+        };
+    }
+
+    private ImVec2 measure(String text) {
+        ImGui.calcTextSize(textSize, text, false, Float.POSITIVE_INFINITY);
+        return textSize;
     }
 }
