@@ -61,8 +61,8 @@ None. LorisUI is a client-side UI library.
 
 ## Build Tools & Package Management
 - **Gradle 9.6.0** (wrapper committed)
-- Multi-project build: `:api` → `loris-ui-api`, `:imgui` → `loris-ui-imgui`, `:imgui-gles3` → `loris-ui-imgui-gles3`, `:imgui-vulkan` → `loris-ui-imgui-vulkan`, `:jme3` → `loris-ui-jme3`, `:lwjgl` → `loris-ui-lwjgl`, `:examples`
-- Plugins: `java-library` then `maven-publish` (library modules, in that order), `java` (examples), `checkstyle` (every Java project) and `signing` (library modules, only with `-Psign`), both applied from root `allprojects`; the root project applies no plugin and has no sources
+- Multi-project build: `:api` → `loris-ui-api`, `:imgui` → `loris-ui-imgui`, `:imgui-gles3` → `loris-ui-imgui-gles3`, `:imgui-vulkan` → `loris-ui-imgui-vulkan`, `:jme3` → `loris-ui-jme3`, `:lwjgl` → `loris-ui-lwjgl`, `:examples`, `:javadocs`
+- Plugins: `java-library` then `maven-publish` (library modules, in that order), `java` (examples), `base` (javadocs), `checkstyle` (every Java project) and `signing` (library modules, only with `-Psign`), both applied from root `allprojects`; the root project applies no plugin and has no sources
 - Repositories: `mavenCentral()` only
 - Group `com.ivan1pl.loris-ui`, version `1.0-SNAPSHOT`
 - Shared versions are set as root `ext` properties (`jmonkeyVersion`, `lwjglVersion`, `mockitoVersion`, `imguiVersion`, `checkstyleVersion`) and referenced as `rootProject.ext.<name>`. There is no version catalog.
@@ -82,6 +82,8 @@ None yet (see the roadmap, Phase 1).
 
 ### Javadoc
 Every exported package of `lorisui.api`, `lorisui.imgui` and `lorisui.lwjgl`, and the `jme3` package, has user-facing Javadoc, a `package-info.java`, and (for the three named modules) a module doc comment. The port modules `lorisui.imgui.gles3` and `lorisui.imgui.vulkan` have a module doc comment and a `package-info.java` for their qualified-exported package. The `imgui` `javadoc` task excludes `**/impl/**`, and each port module's excludes its package, all passing the main source directories as `-sourcepath`, so the generated docs contain only the exported packages (for a port module, the module page only). The `javadoc` task of every library runs with `-Xdoclint:all -Werror`. `assemble` runs it through the Javadoc jar, so `./gradlew build` and `publishToMavenLocal` fail on any Javadoc warning, and `check` depends on it, so a standalone `./gradlew check` does too; `examples` has no Javadoc gate.
+
+`./gradlew :javadocs:aggregateJavadocs` collects the six libraries' Javadoc, unmodified, into `javadocs/build/javadocs`, one folder per artifact, under an `index.html` (source: `javadocs/src/index.html`) that shows each in its own tab. It is run on demand and is not part of `build` or `check` (see "Aggregated Javadoc Site" in `standards/build/gradle.md`).
 
 ## Development Tools
 
@@ -126,6 +128,6 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 - Java: latest LTS (currently 25). Upgrade when the next LTS ships (expected: Java 29).
 
 ---
-*Last Updated*: 2026-11-27
+*Last Updated*: 2026-12-03
 *Auto-detected*: languages, versions, modules, dependencies, build config, testing setup (from build files and sources); updated for the jME ANGLE/GLES3 and SDL3 + Vulkan variants and the MIT-only renderer-port subprojects, for SDL text input owned by the SDL renderer variants (`SdlTextInput`), and for the jME 3.10.0-beta3 / LWJGL 3.4.3 upgrade (Maven Central only)
 *User-provided*: LTS-only Java policy, dependency-free `api` constraint, publishing goal

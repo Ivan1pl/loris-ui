@@ -212,6 +212,14 @@ On all six examples (also with `runAllExamples`, and the Vulkan one with `-Dlori
 
 The canvas wheel take-over was last verified with Dear ImGui 1.92.7 on all six examples (2026-11-19).
 
+## Aggregated Javadoc Site
+
+The tabbed index page runs only in a browser:
+
+1. Run `./gradlew :javadocs:aggregateJavadocs` and open `javadocs/build/javadocs/index.html`.
+2. There is one tab per published library, and the first one is selected.
+3. Each tab opens its own library's module page (the package page for the non-modular `loris-ui-jme3`), and the Javadoc search and links work inside the tab.
+
 ## imgui-java Upgrade
 
 LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` admits any later 1.92.x, so on every imgui-java upgrade (also within the range):

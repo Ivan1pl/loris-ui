@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LorisUI API documentation</title>
+<style>
+html, body {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    font-family: sans-serif;
+}
+
+[role="tablist"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px 0;
+    background: #f1f3f5;
+    border-bottom: 1px solid #adb5bd;
+}
+
+[role="tab"] {
+    margin-bottom: -1px;
+    padding: 6px 12px;
+    font: inherit;
+    color: #343a40;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 4px 4px 0 0;
+    cursor: pointer;
+}
+
+[role="tab"]:hover {
+    background: #dee2e6;
+}
+
+[role="tab"][aria-selected="true"] {
+    color: #000;
+    background: #fff;
+    border-color: #adb5bd #adb5bd #fff;
+}
+
+iframe {
+    flex: 1;
+    border: 0;
+}
+</style>
+</head>
+<body>
+<!-- The aggregateJavadocs task replaces the token with the comma-separated library folders -->
+<nav role="tablist" aria-label="Libraries" data-libraries="@libraries@"></nav>
+<iframe title="Javadoc of the selected library"></iframe>
+<script>
+const tabList = document.querySelector('[role="tablist"]');
+const frame = document.querySelector("iframe");
+
+const tabs = tabList.dataset.libraries.split(",").map(library => {
+    const tab = document.createElement("button");
+    tab.setAttribute("role", "tab");
+    tab.textContent = library;
+    tab.addEventListener("click", () => select(tab));
+    tabList.append(tab);
+    return tab;
+});
+
+function select(selected) {
+    for (const tab of tabs) {
+        tab.setAttribute("aria-selected", String(tab === selected));
+    }
+    frame.src = selected.textContent + "/index.html";
+}
+
+select(tabs[0]);
+</script>
+</body>
+</html>

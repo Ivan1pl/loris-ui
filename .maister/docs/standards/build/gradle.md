@@ -4,7 +4,7 @@
 Build with the Gradle wrapper (`./gradlew`, pinned to 9.6.0). Build scripts use the Groovy DSL (`*.gradle`), not the Kotlin DSL.
 
 ### Module Naming and Registration
-Subprojects live in short directories (`api`, `imgui`, `jme3`, ...) and published ones are renamed to `loris-ui-<dir>` in `settings.gradle`. Inter-module dependencies reference the renamed path (`project(':loris-ui-api')`). Non-published modules (`examples`) keep their directory name.
+Subprojects live in short directories (`api`, `imgui`, `jme3`, ...) and published ones are renamed to `loris-ui-<dir>` in `settings.gradle`. Inter-module dependencies reference the renamed path (`project(':loris-ui-api')`). Non-published modules (`examples`, `javadocs`) keep their directory name.
 
 ```groovy
 include 'foo'
@@ -12,7 +12,7 @@ project(":foo").name = "loris-ui-foo"
 ```
 
 ### Plugins per Module Type
-Library modules apply `java-library` and then `maven-publish`, in that order: the root publishing hook runs when `maven-publish` is applied and needs the `java` extension and `components.java`, which `java-library` creates. The non-published demo module applies only `java`. The root project has no sources and applies no plugin (root `allprojects` applies `checkstyle` to every Java project and, with `-Psign`, `signing` to every library module).
+Library modules apply `java-library` and then `maven-publish`, in that order: the root publishing hook runs when `maven-publish` is applied and needs the `java` extension and `components.java`, which `java-library` creates. The non-published demo module applies only `java`, and `javadocs`, which has no Java sources, only `base`. The root project has no sources and applies no plugin (root `allprojects` applies `checkstyle` to every Java project and, with `-Psign`, `signing` to every library module).
 
 ### Shared Configuration in `allprojects`
 Group (`com.ivan1pl.loris-ui`), version, repositories (`mavenCentral()` only), the Java toolchain, Checkstyle, the JUnit Platform, the publishing configuration (see Publishing), signing (see Signing) and the Javadoc gate (see Javadoc Gate) are set once in root `allprojects`. Subprojects must not redeclare them.
@@ -160,6 +160,28 @@ tasks.named('javadoc', Javadoc) {
 ```
 
 Any library module that gains an `impl` package adds the same block to its `build.gradle`; the root Javadoc gate does not exclude `impl` packages by itself. A package exported only to another LorisUI module (a qualified export) is not public API either, so its module excludes it the same way, by its path (e.g. `exclude 'com/ivan1pl/lorisui/imgui/vulkan/**'`), and the generated Javadoc is the module page only.
+
+### Aggregated Javadoc Site
+`./gradlew :javadocs:aggregateJavadocs` collects the Javadoc of every library module into `javadocs/build/javadocs`: one folder per library, named after its artifact and holding the unmodified output of its `javadoc` task, and an `index.html` that shows them in one tab each. The task is run on demand; `build` and `check` do not depend on it.
+
+- Never post-process the copied Javadoc or generate a second, combined one: each library keeps its own module page, and one Javadoc run cannot mix named modules with the non-modular `jme3`.
+- The task finds the libraries itself, by their `maven-publish` plugin, so a new library needs no registration and `examples` stays out. It looks them up inside its lazy configuration block, not at the top level of `javadocs/build.gradle`, because `javadocs` is evaluated before the library modules have applied their plugins.
+- The page source is `javadocs/src/index.html`, one self-contained file (inline CSS and script, no external resources). It never lists the libraries: the task replaces its `@libraries@` token with the comma-separated folder names and declares that list as a task input.
+
+```groovy
+tasks.register('aggregateJavadocs', Sync) {
+    into layout.buildDirectory.dir('javadocs')
+
+    List<String> libraryNames = []
+    rootProject.subprojects.findAll { it.plugins.hasPlugin('maven-publish') }.each { library ->
+        libraryNames << library.name
+        from(library.tasks.named('javadoc')) {
+            into library.name
+        }
+    }
+    // index.html with its token replaced; see javadocs/build.gradle
+}
+```
 
 ### Automatic Module Name for Non-Modular Libraries
 A library module without a `module-info.java` (`jme3`) sets a stable automatic module name in its jar manifest, following the `lorisui.<module>` naming in `architecture/modules.md`. No compiler module-patching arguments are used.

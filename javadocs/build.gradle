@@ -1,0 +1,26 @@
+// Not among Gradle's default script imports
+import org.apache.tools.ant.filters.ReplaceTokens
+
+plugins {
+    id 'base'
+}
+
+tasks.register('aggregateJavadocs', Sync) {
+    group = 'documentation'
+    description = 'Collects the Javadoc of every published library under one index page with a tab per library.'
+    into layout.buildDirectory.dir('javadocs')
+
+    List<String> libraryNames = []
+    rootProject.subprojects.findAll { it.plugins.hasPlugin('maven-publish') }.each { library ->
+        libraryNames << library.name
+        from(library.tasks.named('javadoc')) {
+            into library.name
+        }
+    }
+
+    String libraries = libraryNames.join(',')
+    inputs.property('libraries', libraries)
+    from('src/index.html') {
+        filter(ReplaceTokens, tokens: [libraries: libraries])
+    }
+}
