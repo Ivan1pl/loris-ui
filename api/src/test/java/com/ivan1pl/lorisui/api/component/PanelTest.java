@@ -56,6 +56,18 @@ class PanelTest {
     }
 
     @Test
+    void shouldKeepLayoutWhenSet() {
+        List<Executable> checks = new ArrayList<>();
+        for (Layout layout : Layout.values()) {
+            for (Panel panel : buildEachType(builder -> builder.layout(layout))) {
+                checks.add(() -> Assertions.assertEquals(layout, panel.getLayout(), panel.getId()));
+            }
+        }
+
+        Assertions.assertAll(checks);
+    }
+
+    @Test
     void shouldSetEverySideWhenPaddingSet() {
         assertPadding(buildEachType(builder -> builder.padding(7)), 7, 7, 7, 7);
     }

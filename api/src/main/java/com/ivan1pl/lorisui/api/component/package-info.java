@@ -6,8 +6,8 @@
  * created through a builder obtained from a static factory on its class, for example
  * {@link com.ivan1pl.lorisui.api.component.Panel#panelBuilder(String)} or
  * {@link com.ivan1pl.lorisui.api.component.Spacer#builder()}; the built-in components cannot be constructed
- * directly. A screen's component tree is a list of top-level components, usually panels; a panel lays out its
- * content horizontally or vertically ({@link com.ivan1pl.lorisui.api.component.Layout}).
+ * directly. A screen's component tree is a list of top-level components, usually panels; a panel arranges its
+ * content horizontally, vertically or on top of each other ({@link com.ivan1pl.lorisui.api.component.Layout}).
  *
  * <p>Properties that may change while the UI is shown (text, colors, sizes, positions, visibility, content) can be
  * given either as constants or as functions, such as {@link java.util.function.Supplier}s or functions of the

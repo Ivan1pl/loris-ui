@@ -39,6 +39,16 @@ public class PanelRenderer extends Renderer<Panel> {
             ImGuiWindowFlags.NoMove |
             ImGuiWindowFlags.NoTitleBar |
             ImGuiWindowFlags.NoResize;
+    private static final int FLAGS_LAYER =
+            ImGuiWindowFlags.NoMove |
+            ImGuiWindowFlags.NoTitleBar |
+            ImGuiWindowFlags.NoResize |
+            ImGuiWindowFlags.NoScrollbar |
+            ImGuiWindowFlags.NoScrollWithMouse |
+            ImGuiWindowFlags.NoBackground;
+    private static final int CHILD_FLAGS_LAYER =
+            ImGuiChildFlags.AutoResizeX |
+            ImGuiChildFlags.AutoResizeY;
     private static final ImBoolean TRUE = new ImBoolean(true);
 
     private final StyleStack styleStack = new StyleStack();
@@ -203,7 +213,9 @@ public class PanelRenderer extends Renderer<Panel> {
             ImGui.beginChild(id + "_content", Math.max(width - (long) paddingLeft - paddingRight, 1),
                     Math.max(height - (long) paddingTop - paddingBottom, 1), false, contentFlags);
             reportScroll(component, imGuiId, frame);
-            if (!component.getContent().isEmpty()) {
+            if (component.getLayout() == Layout.NONE) {
+                renderLayers(component, id, w, h, rendererProvider, bundleKeyResolver, enableInput);
+            } else if (!component.getContent().isEmpty()) {
                 Component first = component.getContent().getFirst().apply(w, h);
                 rendererProvider.getRenderer(first).render(
                         first, w, h, rendererProvider, bundleKeyResolver, false, enableInput);
@@ -235,6 +247,23 @@ public class PanelRenderer extends Renderer<Panel> {
                 keyboardFocus.popScope();
             }
             styleStack.popStyles(startDepth);
+        }
+    }
+
+    // Draws every component at the same position, each in a child window that sizes itself to the component. Dear
+    // ImGui draws a window's own items below all of its child windows and gives the mouse to the child begun last,
+    // so a component covers the ones before it only when each of them has a window of its own.
+    private void renderLayers(Panel component, String id, int w, int h, RendererProvider rendererProvider,
+                              BundleKeyResolver bundleKeyResolver, boolean enableInput) {
+        int flags = enableInput ? FLAGS_LAYER : (FLAGS_LAYER | ImGuiWindowFlags.NoInputs);
+        float posX = ImGui.getCursorPosX();
+        float posY = ImGui.getCursorPosY();
+        for (int i = 0; i < component.getContent().size(); ++i) {
+            Component c = component.getContent().get(i).apply(w, h);
+            ImGui.setCursorPos(posX, posY);
+            ImGui.beginChild(id + "_layer_" + i, 0, 0, CHILD_FLAGS_LAYER, flags);
+            rendererProvider.getRenderer(c).render(c, w, h, rendererProvider, bundleKeyResolver, false, enableInput);
+            ImGui.endChild();
         }
     }
 

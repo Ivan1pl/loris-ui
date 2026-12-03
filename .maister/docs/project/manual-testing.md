@@ -177,6 +177,20 @@ On all six examples, on `ExampleScreen`:
 
 Checks (1), (3) and (4.4), and (4.2) and (4.3) in part (a word broken at width 200; `WORD_WRAP` with `CENTER` and `RIGHT`, `ELLIPSIS` with `RIGHT`), were last verified with Dear ImGui 1.92.7 on the GLFW + OpenGL 3 example (2026-12-02), where text that is not wrapped was also compared pixel by pixel with its drawing before the wrap modes existed; the other checks and examples are pending.
 
+## Panel `NONE` Layout
+
+What this covers: the layer windows of `PanelRenderer` against a real Dear ImGui context: the position, the drawing order and the pointer order of the overlapping components of a `Layout.NONE` panel, and the wheel over them.
+
+On all six examples, on `ExampleScreen`'s "Tab 3":
+
+1. The image, the "+" button, the progress bar and the percentage all start at the top-left corner of the image. The button is drawn over the image, the bar over the left half of the button and the percentage over the bar.
+2. The right half of the button shows its hover look under the pointer and counts one hover ("Hovers: n"), and a click on it raises the progress in both progress bars and both percentages.
+3. The left half of the button, under the bar and the percentage, shows no hover look, and a click on it changes nothing.
+4. The wheel over the button, the bar and the image scrolls the tab's content, like the wheel over the text below.
+5. Switching to another tab and back shows the four components as in check (1).
+
+The panel `NONE` layout checks have not been verified yet (pending the first manual pass).
+
 ## Canvas
 
 What this covers: `CanvasRenderer` (hit-testing, `itemHoverable`, the wheel-consuming child), the native canvas texture paths of the four backends (create, partial update, GL state restore, SDL_GPU and Vulkan uploads, eviction and release) and the wheel withholding in the hosts (see [Not Covered](#not-covered-by-the-examples)).
@@ -219,6 +233,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`.
 12. Re-check the text area assumption of `TextRenderer`: a child window begun with a width of 0 or less is as wide as the available content width plus that width, at least 4 px; then re-run the [text wrap mode checks](#text-wrap-modes).
 13. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
+14. Re-check the `NONE` layout assumptions: a window's own draw list is drawn before those of its child windows; sibling child windows are drawn and hit-tested in the order they were begun; a child begun with `AutoResizeX | AutoResizeY` takes the size of its content; then re-run the [panel `NONE` layout checks](#panel-none-layout).
 
 ## Not Covered by the Examples
 

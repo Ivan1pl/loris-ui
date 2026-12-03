@@ -13,7 +13,8 @@ import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
- * A rectangular container that lays out other components horizontally or vertically, in the order they were added.
+ * A rectangular container that arranges other components horizontally, vertically or on top of each other, in the
+ * order they were added.
  *
  * <p>A panel listed directly in a screen's component tree, and every popup, is placed at its own position on the
  * screen. A panel nested in another panel is placed by its parent's {@link Layout}, and its position is not used.
@@ -160,7 +161,7 @@ public class Panel implements Component {
     }
 
     /**
-     * Returns the direction in which the panel arranges its content.
+     * Returns how the panel arranges its content.
      *
      * @return the layout; never {@code null}
      */
@@ -509,7 +510,7 @@ public class Panel implements Component {
         }
 
         /**
-         * Sets the direction in which the panel arranges its content. Defaults to {@link Layout#VERTICAL}.
+         * Sets how the panel arranges its content. Defaults to {@link Layout#VERTICAL}.
          *
          * @param layout the layout; must not be null
          * @return this builder
