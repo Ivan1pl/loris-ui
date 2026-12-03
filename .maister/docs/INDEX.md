@@ -48,7 +48,7 @@ Naming, the Checkstyle gate and `.editorconfig`, small focused functions, dead c
 When to comment, no change-history comments, and the Javadoc requirements for exported API (contract, null semantics, threading; shared phrasings), stating a behavior once and linking to it, and no references to external specs.
 
 #### Conventions (`standards/global/conventions.md`)
-Project structure, documentation upkeep, version control, dependencies, a lightweight solo-maintainer process, never committing build or IDE outputs, and standards as rules with INDEX entries as pointers.
+Project structure, documentation upkeep, version control, dependencies, a lightweight solo-maintainer process, never committing build or IDE outputs, standards as rules with INDEX entries as pointers, and project docs that describe architecture rather than implementation details.
 
 #### Error Handling (`standards/global/error-handling.md`)
 Clear messages, fail fast, specific exceptions, handling at boundaries, guaranteed cleanup.
