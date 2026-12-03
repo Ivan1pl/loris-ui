@@ -12,10 +12,10 @@ project(":foo").name = "loris-ui-foo"
 ```
 
 ### Plugins per Module Type
-Library modules apply `java-library` and then `maven-publish`, in that order: the root publishing hook runs when `maven-publish` is applied and needs the `java` extension and `components.java`, which `java-library` creates. The non-published demo module applies only `java`. The root project has no sources and applies no plugin (`checkstyle` is applied to every Java project from root `allprojects`).
+Library modules apply `java-library` and then `maven-publish`, in that order: the root publishing hook runs when `maven-publish` is applied and needs the `java` extension and `components.java`, which `java-library` creates. The non-published demo module applies only `java`. The root project has no sources and applies no plugin (root `allprojects` applies `checkstyle` to every Java project and, with `-Psign`, `signing` to every library module).
 
 ### Shared Configuration in `allprojects`
-Group (`com.ivan1pl.loris-ui`), version, repositories (`mavenCentral()` only), the Java toolchain, Checkstyle, the JUnit Platform, the publishing configuration (see Publishing) and the Javadoc gate (see Javadoc Gate) are set once in root `allprojects`. Subprojects must not redeclare them.
+Group (`com.ivan1pl.loris-ui`), version, repositories (`mavenCentral()` only), the Java toolchain, Checkstyle, the JUnit Platform, the publishing configuration (see Publishing), signing (see Signing) and the Javadoc gate (see Javadoc Gate) are set once in root `allprojects`. Subprojects must not redeclare them.
 
 These settings use lazy hooks, because `allprojects` runs before the subprojects apply their plugins: a plain `java { }` or `test { }` block there fails, since the `java` extension and `test` task don't exist yet. Use `plugins.withId('java')` (it also fires for `java-library`), `plugins.withId('maven-publish')` and `tasks.withType(Test).configureEach`:
 
@@ -37,7 +37,7 @@ allprojects {
     }
 
     plugins.withId('maven-publish') {
-        // sources and Javadoc jars, the `maven` publication and the Javadoc gate; see the sections below
+        // sources and Javadoc jars, the `maven` publication, signing and the Javadoc gate; see the sections below
     }
 
     tasks.withType(Test).configureEach {
@@ -77,6 +77,21 @@ ext.pomName = 'LorisUI API'
 ```
 
 The hook runs when `maven-publish` is applied, before the rest of the module's script has set these values, so per-module values are read through providers evaluated when the POM is generated. Inside `pom {}`, qualify every project property with `project.` (`project.provider`, `project.ext.pomName`, `project.description`): a bare `ext` or `description` there binds to the POM object, not the project.
+
+### Signing
+Signing is opt-in: only when the `sign` Gradle property is present (`./gradlew publishToMavenLocal -Psign`) does the root `plugins.withId('maven-publish')` hook apply the `signing` plugin and sign the `maven` publication with the local `gpg` command (`useGpgCmd()`). The publish tasks then add an `.asc` signature for each published file and need the maintainer's key in the local GnuPG keyring. Without the property there are no sign tasks, so builds and unsigned local publishing need no key. Only the property's presence counts, not its value; do not set it in a `gradle.properties` file.
+
+```groovy
+if (providers.gradleProperty('sign').present) {
+    apply plugin: 'signing'
+    signing {
+        useGpgCmd()
+        sign publishing.publications.maven
+    }
+}
+```
+
+`gpg-agent` asks for the passphrase, so the build holds no secret. Never give Gradle the passphrase or the key (`signing.password`, `signing.secretKeyRingFile`, in-memory keys), neither in the repository nor in `~/.gradle/gradle.properties`; only the non-secret `signing.gnupg.keyName` may be set there to choose the key. The Gradle daemon has no terminal, so the prompt needs a graphical pinentry or a key already unlocked in the agent.
 
 ### Shared Versions in Root `ext`
 Versions used by more than one module or declaration (jMonkeyEngine, LWJGL, Mockito, imgui-java, Checkstyle) are defined once in the root `ext` block, at the top of the root `build.gradle`, before `allprojects`. Add new shared versions there instead of hardcoding them in subprojects.

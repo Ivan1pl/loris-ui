@@ -90,10 +90,20 @@ allprojects {
                         }
                         scm {
                             connection = 'scm:git:https://github.com/Ivan1pl/loris-ui.git'
+                            developerConnection = 'scm:git:ssh://git@github.com/Ivan1pl/loris-ui.git'
                             url = 'https://github.com/Ivan1pl/loris-ui'
                         }
                     }
                 }
+            }
+        }
+
+        if (providers.gradleProperty('sign').present) {
+            apply plugin: 'signing'
+            signing {
+                // The local gpg command signs, so gpg-agent asks for the passphrase and the build stores no secret
+                useGpgCmd()
+                sign publishing.publications.maven
             }
         }
 
