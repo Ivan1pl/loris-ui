@@ -53,7 +53,7 @@ public class PanelRenderer extends Renderer<Panel> {
 
     private final StyleStack styleStack = new StyleStack();
     private final ImBoolean modalPopupOpen = new ImBoolean();
-    private final ButtonInputTracker buttonInputTracker = new ButtonInputTracker();
+    private final PanelInputTracker panelInputTracker = new PanelInputTracker();
     private final PanelScrollTracker panelScrollTracker = new PanelScrollTracker();
     private int topLevelFrame = -1;
     private String previousTopLevelWindow;
@@ -118,8 +118,34 @@ public class PanelRenderer extends Renderer<Panel> {
                 int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
                 ImGui.beginChild(id, component.getWidth(w, h), component.getHeight(w, h), false, flags);
             }
+            float posX = ImGui.getCursorPosX();
+            float posY = ImGui.getCursorPosY();
+            boolean hovered = ImGui.isWindowHovered(ImGuiHoveredFlags.ChildWindows);
+            // The hover action runs before the tooltip and the background are read, so its changes show at once
+            Background background;
+            if (component instanceof Button button) {
+                ImGui.dummy(component.getWidth(w, h), component.getHeight(w, h));
+                ImGui.setCursorPos(posX, posY);
+                boolean mouseClicked = ImGui.isMouseClicked(ImGuiMouseButton.Left);
+                boolean mouseDown = ImGui.isKeyDown(ImGuiKey.MouseLeft);
+                boolean mouseReleased = ImGui.isKeyReleased(ImGuiKey.MouseLeft);
+                int focus = 0;
+                if (keyboardFocus != null) {
+                    focus = keyboardFocus.register(imGuiId, KeyboardFocus.Kind.BUTTON, button.isEnabled(), button);
+                    if (hovered && mouseClicked) {
+                        keyboardFocus.reportClick(imGuiId);
+                    }
+                }
+                boolean focusLook = (focus & KeyboardFocus.FOCUS_LOOK) != 0;
+                boolean active = panelInputTracker.update(button, imGuiId, frame, hovered, mouseClicked, mouseDown,
+                        mouseReleased, focusLook, (focus & KeyboardFocus.ACTIVATE) != 0);
+                background = button.getBackground(hovered || focusLook, active);
+            } else {
+                panelInputTracker.update(component, imGuiId, frame, hovered);
+                background = component.getBackground();
+            }
             Panel tooltip = component.getTooltip();
-            if (ImGui.isWindowHovered(ImGuiHoveredFlags.ChildWindows)) {
+            if (hovered) {
                 if (topLevel && component.isScrollable()) {
                     ImGuiState.hoveringScrollableWindow = true;
                 }
@@ -136,30 +162,6 @@ public class PanelRenderer extends Renderer<Panel> {
                     ImGui.popStyleVar(1);
                     ImGui.popStyleColor(2);
                 }
-            }
-            float posX = ImGui.getCursorPosX();
-            float posY = ImGui.getCursorPosY();
-            Background background;
-            if (component instanceof Button button) {
-                ImGui.dummy(component.getWidth(w, h), component.getHeight(w, h));
-                ImGui.setCursorPos(posX, posY);
-                boolean hovered = ImGui.isWindowHovered(ImGuiHoveredFlags.ChildWindows);
-                boolean mouseClicked = ImGui.isMouseClicked(ImGuiMouseButton.Left);
-                boolean mouseDown = ImGui.isKeyDown(ImGuiKey.MouseLeft);
-                boolean mouseReleased = ImGui.isKeyReleased(ImGuiKey.MouseLeft);
-                int focus = 0;
-                if (keyboardFocus != null) {
-                    focus = keyboardFocus.register(imGuiId, KeyboardFocus.Kind.BUTTON, button.isEnabled(), button);
-                    if (hovered && mouseClicked) {
-                        keyboardFocus.reportClick(imGuiId);
-                    }
-                }
-                boolean active = buttonInputTracker.update(button, imGuiId, frame, hovered, mouseClicked, mouseDown,
-                        mouseReleased, (focus & KeyboardFocus.KEYBOARD_FOCUS_STARTED) != 0,
-                        (focus & KeyboardFocus.ACTIVATE) != 0);
-                background = button.getBackground(hovered || (focus & KeyboardFocus.FOCUS_LOOK) != 0, active);
-            } else {
-                background = component.getBackground();
             }
             if (background != null) {
                 switch (background) {

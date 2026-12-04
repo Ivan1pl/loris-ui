@@ -245,7 +245,31 @@ class PanelTest {
                 () -> assertNullPointer("imageMode", () -> builder.backgroundImage("bg.png", null)),
                 () -> assertNullPointer("open", () -> builder.open(null)),
                 () -> assertNullPointer("layout", () -> builder.layout(null)),
-                () -> assertNullPointer("style", () -> builder.addStyle(null)));
+                () -> assertNullPointer("style", () -> builder.addStyle(null)),
+                () -> assertNullPointer("hoverAction", () -> builder.hoverAction(null)));
+    }
+
+    @Test
+    void shouldRunHoverActionWithGivenStateForEachPanelType() {
+        List<Boolean> states = new ArrayList<>();
+        List<Panel> panels = buildEachType(builder -> builder.hoverAction(states::add));
+
+        for (Panel panel : panels) {
+            panel.hover(true);
+            panel.hover(false);
+        }
+
+        Assertions.assertEquals(List.of(true, false, true, false, true, false, true, false), states);
+    }
+
+    @Test
+    void shouldDoNothingWhenHoveredWithoutHoverAction() {
+        Panel panel = Panel.panelBuilder("panel").size(10, 10).build();
+
+        Assertions.assertDoesNotThrow(() -> {
+            panel.hover(true);
+            panel.hover(false);
+        });
     }
 
     @Test

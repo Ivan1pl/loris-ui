@@ -59,6 +59,15 @@ import java.util.function.Supplier;
  *     <li>Only the vertical scroll position is reported and can be requested.</li>
  * </ul>
  *
+ * <p>A panel runs its hover action, set with the builder's {@code hoverAction(...)}, with {@code true} when the pointer
+ * starts hovering it and with {@code false} when the hover ends, so the two alternate, starting with {@code true}. The
+ * hover ends when the pointer leaves the panel, and also when the panel is no longer drawn, for example because it was
+ * closed or its screen was hidden; the action then runs with {@code false} in a later frame, once the backend draws a
+ * panel again. The pointer over a nested panel hovers its parent too. While a control holds the pointer, for example
+ * while a scroll bar is being dragged, no panel is hovered, so the hover of the panel under the pointer ends and starts
+ * again once the control lets go. Hover is tracked by the panel's ID, so a panel created anew for every layout keeps
+ * its hover, and the hover action of its most recently drawn instance runs.
+ *
  * <p>Every panel has an ID. Panel IDs are stable keys that must be unique among siblings, that is among the panels
  * of the same parent or among the top-level panels of a screen. Backends use the ID to recognize the same panel
  * from one frame to the next, so it should not change while the panel is shown.
@@ -82,12 +91,13 @@ public class Panel implements Component {
     private final int paddingBottom;
     private final int paddingLeft;
     private final int paddingRight;
+    private final HoverAction hoverAction;
     private final ScrollState scrollState = new ScrollState();
 
     Panel(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
           IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
           List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip, boolean scrollable,
-          int paddingTop, int paddingBottom, int paddingLeft, int paddingRight) {
+          int paddingTop, int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction) {
         this.id = id;
         this.x = x;
         this.y = y;
@@ -104,6 +114,7 @@ public class Panel implements Component {
         this.paddingBottom = paddingBottom;
         this.paddingLeft = paddingLeft;
         this.paddingRight = paddingRight;
+        this.hoverAction = hoverAction;
     }
 
     /**
@@ -363,6 +374,18 @@ public class Panel implements Component {
         return paddingRight;
     }
 
+    /**
+     * Runs the panel's hover action with the given state. Backends call this with {@code true} when the hover of the
+     * panel starts and with {@code false} when it ends, as described in the {@linkplain Panel class description}.
+     * Applications may call it on the host's UI thread to run the hover action as if the hover had started or ended;
+     * this does not change the hover state that the backend tracks.
+     *
+     * @param hovered {@code true} when the hover starts, {@code false} when it ends
+     */
+    public void hover(boolean hovered) {
+        hoverAction.hover(hovered);
+    }
+
     private static void checkScrollPosition(float position) {
         if (!(position >= 0f && position <= 1f)) {
             throw new IllegalArgumentException("Scroll position " + position + " is not in the range 0.0 to 1.0");
@@ -399,6 +422,20 @@ public class Panel implements Component {
         return new Builder(id);
     }
 
+    /**
+     * An action run when the hover of a panel starts or ends, as described in the
+     * {@linkplain Panel class description}.
+     */
+    @FunctionalInterface
+    public interface HoverAction {
+        /**
+         * Runs the action.
+         *
+         * @param hovered {@code true} when the hover of the panel starts, {@code false} when it ends
+         */
+        void hover(boolean hovered);
+    }
+
     abstract static class BaseBuilder<PanelType extends Panel,
             BuilderType extends BaseBuilder<PanelType, BuilderType>> {
         private final Supplier<String> id;
@@ -417,6 +454,7 @@ public class Panel implements Component {
         private int paddingBottom = 0;
         private int paddingLeft = 0;
         private int paddingRight = 0;
+        private HoverAction hoverAction = _ -> {};
 
         BaseBuilder(Supplier<String> id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -683,6 +721,22 @@ public class Panel implements Component {
         }
 
         /**
+         * Sets the action run with {@code true} when the hover of the panel starts and with {@code false} when it
+         * ends, as described in the {@linkplain Panel class description}. It runs on the host's UI thread. An
+         * exception thrown by the hover action propagates to the caller of the host's render call. By default
+         * hovering does nothing.
+         *
+         * @param hoverAction the hover action; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code hoverAction} is {@code null}
+         */
+        @SuppressWarnings("unchecked")
+        public BuilderType hoverAction(HoverAction hoverAction) {
+            this.hoverAction = Objects.requireNonNull(hoverAction, "hoverAction");
+            return (BuilderType) this;
+        }
+
+        /**
          * Sets whether the panel's content may be scrolled, for example with the mouse wheel, when it does not fit
          * in the panel. Defaults to {@code true}. Backends that lack the feature may ignore this setting. It does not
          * affect {@link Panel#setScrollPosition(float)}.
@@ -827,7 +881,7 @@ public class Panel implements Component {
             Objects.requireNonNull(width, "width");
             Objects.requireNonNull(height, "height");
             return factory.createNew(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                    scrollable, paddingTop, paddingBottom, paddingLeft, paddingRight);
+                    scrollable, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction);
         }
 
         private static void requireNonNegative(int value, String label) {
@@ -841,7 +895,7 @@ public class Panel implements Component {
                                 IntBinaryOperator height, Layout layout, Supplier<Background> background,
                                 Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
                                 Supplier<Panel> tooltip, boolean scrollable, int paddingTop, int paddingBottom,
-                                int paddingLeft, int paddingRight);
+                                int paddingLeft, int paddingRight, HoverAction hoverAction);
         }
     }
 
@@ -851,7 +905,7 @@ public class Panel implements Component {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional: the panel is placed at (0, 0), arranges its content vertically, has no background, no tooltip and
-     * no styles, has no padding, is shown and is scrollable.
+     * no styles, has no padding, is shown, is scrollable and does nothing when hovered.
      */
     public static class Builder extends BaseBuilder<Panel, Builder> {
         private Builder(Supplier<String> id) {

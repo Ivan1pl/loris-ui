@@ -142,7 +142,7 @@ public class ExampleScreen extends LorisScreen {
                                 .disabledBackgroundImage("/textures/textures.png", IMAGE_MODE_BUTTON_D)
                                 .enabled(() -> progress > 0f)
                                 .action(() -> progress = Math.max(0f, progress - 0.1f))
-                                .hoverAction(() -> hoverCount++)
+                                .hoverAction(this::countHover)
                                 .addContent(Text.builder()
                                         .width(30)
                                         .align(Text.Align.CENTER)
@@ -165,7 +165,7 @@ public class ExampleScreen extends LorisScreen {
                                 .disabledBackgroundImage("/textures/textures.png", IMAGE_MODE_BUTTON_D)
                                 .enabled(() -> progress < 1f)
                                 .action(() -> progress = Math.min(1f, progress + 0.1f))
-                                .hoverAction(() -> hoverCount++)
+                                .hoverAction(this::countHover)
                                 .addContent(Text.builder()
                                         .width(30)
                                         .align(Text.Align.CENTER)
@@ -185,7 +185,7 @@ public class ExampleScreen extends LorisScreen {
                         .addContent(Button.buttonBuilder("progress_reset")
                                 .size(90, 30)
                                 .action(() -> progress = 0f)
-                                .hoverAction(() -> hoverCount++)
+                                .hoverAction(this::countHover)
                                 .addContent(Text.builder()
                                         .width(90)
                                         .align(Text.Align.CENTER)
@@ -224,7 +224,7 @@ public class ExampleScreen extends LorisScreen {
                         .addContent(Button.buttonBuilder("hide_ui")
                                 .size(90, 30)
                                 .action(hideUiAction)
-                                .hoverAction(() -> hoverCount++)
+                                .hoverAction(this::countHover)
                                 .addContent(Text.builder()
                                         .width(90)
                                         .align(Text.Align.CENTER)
@@ -304,7 +304,7 @@ public class ExampleScreen extends LorisScreen {
                         .addContent(Button.buttonBuilder("focus_screen")
                                 .size(90, 30)
                                 .action(focusScreenAction)
-                                .hoverAction(() -> hoverCount++)
+                                .hoverAction(this::countHover)
                                 .addContent(Text.builder()
                                         .width(90)
                                         .align(Text.Align.CENTER)
@@ -394,7 +394,7 @@ public class ExampleScreen extends LorisScreen {
                                                         .activeBackgroundImage("/textures/textures.png",
                                                                 IMAGE_MODE_BUTTON_A)
                                                         .action(() -> progress = Math.min(1f, progress + 0.1f))
-                                                        .hoverAction(() -> hoverCount++)
+                                                        .hoverAction(this::countHover)
                                                         .addContent(Spacer.builder()
                                                                 .width(100)
                                                                 .build())
@@ -460,7 +460,7 @@ public class ExampleScreen extends LorisScreen {
                                                 .addContent(Button.buttonBuilder("canvas_clear")
                                                         .size(90, 30)
                                                         .action(this::clearCanvas)
-                                                        .hoverAction(() -> hoverCount++)
+                                                        .hoverAction(this::countHover)
                                                         .addContent(Text.builder()
                                                                 .width(90)
                                                                 .align(Text.Align.CENTER)
@@ -493,6 +493,12 @@ public class ExampleScreen extends LorisScreen {
     @Override
     protected List<Component> layout() {
         return List.of(panel);
+    }
+
+    private void countHover(boolean hovered) {
+        if (hovered) {
+            hoverCount++;
+        }
     }
 
     private void onCanvasClick(int x, int y, MouseButton button) {

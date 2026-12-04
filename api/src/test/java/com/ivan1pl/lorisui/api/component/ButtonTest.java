@@ -4,6 +4,7 @@ import com.ivan1pl.lorisui.api.core.Color;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,7 +49,6 @@ class ButtonTest {
 
         Assertions.assertAll(
                 () -> assertNullPointer("action", () -> builder.action(null)),
-                () -> assertNullPointer("hoverAction", () -> builder.hoverAction(null)),
                 () -> assertNullPointer("enabled", () -> builder.enabled((Supplier<Boolean>) null)),
                 () -> assertNullPointer("image", () -> builder.activeBackgroundImage(null, mode)),
                 () -> assertNullPointer("imageMode", () -> builder.activeBackgroundImage("bg.png", null)),
@@ -92,32 +92,22 @@ class ButtonTest {
     }
 
     @Test
-    void shouldRunHoverActionWhenHoveredWhileEnabled() {
-        Runnable hoverAction = Mockito.mock(Runnable.class);
+    void shouldRunHoverActionWhileDisabled() {
+        Panel.HoverAction hoverAction = Mockito.mock(Panel.HoverAction.class);
         Button button = Button.buttonBuilder("button")
                 .size(10, 10)
+                .enabled(false)
                 .hoverAction(hoverAction)
                 .build();
 
-        button.hover();
-
-        Assertions.assertTrue(button.isEnabled());
-        Mockito.verify(hoverAction, Mockito.times(1)).run();
-    }
-
-    @Test
-    void shouldNotRunHoverActionWhenHoveredWhileDisabled() {
-        Runnable hoverAction = Mockito.mock(Runnable.class);
-        Button button = Button.buttonBuilder("button")
-                .size(10, 10)
-                .enabled(() -> false)
-                .hoverAction(hoverAction)
-                .build();
-
-        button.hover();
+        button.hover(true);
+        button.hover(false);
 
         Assertions.assertFalse(button.isEnabled());
-        Mockito.verifyNoInteractions(hoverAction);
+        InOrder inOrder = Mockito.inOrder(hoverAction);
+        inOrder.verify(hoverAction).hover(true);
+        inOrder.verify(hoverAction).hover(false);
+        inOrder.verifyNoMoreInteractions();
     }
 
     @Test

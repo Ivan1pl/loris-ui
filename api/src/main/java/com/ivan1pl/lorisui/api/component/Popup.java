@@ -28,9 +28,9 @@ public class Popup extends Panel {
                   IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
                   List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
                   boolean scrollable, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
-                  Consumer<Boolean> openSetter) {
+                  HoverAction hoverAction, Consumer<Boolean> openSetter) {
         super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable, paddingTop,
-                paddingBottom, paddingLeft, paddingRight);
+                paddingBottom, paddingLeft, paddingRight, hoverAction);
         this.openSetter = openSetter;
     }
 
@@ -134,9 +134,9 @@ public class Popup extends Panel {
         @Override
         public Popup build() {
             return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
-                            paddingTop, paddingBottom, paddingLeft, paddingRight) ->
+                            paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction) ->
                     new Popup(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
-                            paddingTop, paddingBottom, paddingLeft, paddingRight, openSetter));
+                            paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction, openSetter));
         }
     }
 }

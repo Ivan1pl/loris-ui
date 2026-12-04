@@ -15,10 +15,16 @@ import java.util.function.Supplier;
  * <p>A button is a {@link Panel}: its content, for example a {@link Text} label, is laid out like a panel's, and it
  * supports the same position, size, padding, background, tooltip and style settings. In addition, a button can show a
  * different background while the pointer is over it (hovered), while it is being pressed (active) and while it is
- * disabled; each of these falls back to the base background when unset. A button can also run an action when the
- * pointer starts hovering it or it gains keyboard focus. A disabled button ignores clicks and hovers. While another
- * control holds the pointer, for example while a scroll bar is being dragged, the button neither starts hovering nor
- * accepts the press that begins a click.
+ * disabled; each of these falls back to the base background when unset. A disabled button ignores clicks. While
+ * another control holds the pointer, for example while a scroll bar is being dragged, the button does not accept the
+ * press that begins a click.
+ *
+ * <p>A button runs its hover action as described for {@link Panel}, also while it is disabled. Besides while the
+ * pointer is over it, a button counts as hovered while it is drawn with keyboard focus, which only an enabled button
+ * is, and while a press that began on it is held, even with the pointer off the button. Its hover action
+ * therefore also runs with {@code true} when it gains keyboard focus or is enabled again while it keeps keyboard
+ * focus, and with {@code false} when it loses keyboard focus or is disabled while it has it, unless the pointer
+ * still hovers it. When the hover action throws, a click completed in the same frame is not run.
  *
  * <p>With {@linkplain com.ivan1pl.lorisui.api.backend.Backend keyboard navigation}, an enabled button that has
  * keyboard focus is drawn with its hovered background, and the activation key clicks it. A button is
@@ -33,24 +39,22 @@ public class Button extends Panel implements Focusable {
     private final Supplier<Background> disabledBackground;
     private final Supplier<Boolean> enabled;
     private final Runnable action;
-    private final Runnable hoverAction;
     private final FocusState focusState = new FocusState();
 
     private Button(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                    IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
                    List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
                    boolean scrollable, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
-                   Supplier<Background> activeBackground, Supplier<Background> hoveredBackground,
-                   Supplier<Background> disabledBackground, Supplier<Boolean> enabled, Runnable action,
-                   Runnable hoverAction) {
+                   HoverAction hoverAction, Supplier<Background> activeBackground,
+                   Supplier<Background> hoveredBackground, Supplier<Background> disabledBackground,
+                   Supplier<Boolean> enabled, Runnable action) {
         super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable, paddingTop,
-                paddingBottom, paddingLeft, paddingRight);
+                paddingBottom, paddingLeft, paddingRight, hoverAction);
         this.activeBackground = activeBackground;
         this.hoveredBackground = hoveredBackground;
         this.disabledBackground = disabledBackground;
         this.enabled = enabled;
         this.action = action;
-        this.hoverAction = hoverAction;
     }
 
     /**
@@ -82,8 +86,7 @@ public class Button extends Panel implements Focusable {
     }
 
     /**
-     * Returns whether the button currently accepts clicks, runs its hover action and can take the focus, evaluated
-     * on each call.
+     * Returns whether the button currently accepts clicks and can take the focus, evaluated on each call.
      *
      * @return {@code true} when the button is enabled
      */
@@ -125,18 +128,6 @@ public class Button extends Panel implements Focusable {
     public void click() {
         if (isEnabled()) {
             action.run();
-        }
-    }
-
-    /**
-     * Runs the button's hover action if the button is currently {@link #isEnabled() enabled}; does nothing otherwise.
-     * Backends call this, at most once per frame, when the pointer starts hovering the button, when the button gains
-     * keyboard focus and when the button is enabled again while it keeps keyboard focus. Applications may call it on
-     * the host's UI thread to trigger the hover action as if the pointer had started hovering the button.
-     */
-    public void hover() {
-        if (isEnabled()) {
-            hoverAction.run();
         }
     }
 
@@ -194,7 +185,7 @@ public class Button extends Panel implements Focusable {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional and default as for a {@link Panel.Builder}; in addition the button has no hovered, active or disabled
-     * background, is enabled and does nothing when clicked or hovered.
+     * background, is enabled and does nothing when clicked.
      */
     public static class Builder extends BaseBuilder<Button, Builder> {
         private Supplier<Background> activeBackground = () -> null;
@@ -202,7 +193,6 @@ public class Button extends Panel implements Focusable {
         private Supplier<Background> disabledBackground = () -> null;
         private Supplier<Boolean> enabled = () -> true;
         private Runnable action = () -> {};
-        private Runnable hoverAction = () -> {};
 
         private Builder(Supplier<String> id) {
             super(id);
@@ -378,7 +368,7 @@ public class Button extends Panel implements Focusable {
         }
 
         /**
-         * Sets whether the button accepts clicks and runs its hover action. Defaults to {@code true}.
+         * Sets whether the button accepts clicks. Defaults to {@code true}.
          *
          * @param enabled {@code true} to enable the button
          * @return this builder
@@ -388,8 +378,8 @@ public class Button extends Panel implements Focusable {
         }
 
         /**
-         * Sets whether the button accepts clicks and runs its hover action from a supplier, evaluated each time the
-         * button is drawn, clicked or hovered.
+         * Sets whether the button accepts clicks from a supplier, evaluated each time the button is drawn or
+         * clicked.
          *
          * @param enabled supplies whether the button is enabled; must not be null and must not return {@code null}
          * @return this builder
@@ -414,31 +404,13 @@ public class Button extends Panel implements Focusable {
             return this;
         }
 
-        /**
-         * Sets the action run when the pointer starts hovering the enabled button or the enabled button gains keyboard
-         * focus. It runs once each time the pointer starts hovering the button, but not again when the pointer leaves
-         * and re-enters the button while the button is held down. It also runs once each time the enabled button
-         * gains keyboard focus, and again when the button is enabled while it keeps keyboard focus; when the pointer
-         * hover and the keyboard focus start in the same frame, it runs once. It runs on the host's UI thread. An
-         * exception thrown by the hover action propagates to the caller of the host's render call, and a click
-         * completed in the same frame is then not run. By default hovering does nothing.
-         *
-         * @param hoverAction the hover action; must not be null
-         * @return this builder
-         * @throws NullPointerException if {@code hoverAction} is {@code null}
-         */
-        public Builder hoverAction(Runnable hoverAction) {
-            this.hoverAction = Objects.requireNonNull(hoverAction, "hoverAction");
-            return this;
-        }
-
         @Override
         public Button build() {
             return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
-                            paddingTop, paddingBottom, paddingLeft, paddingRight) ->
+                            paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction) ->
                     new Button(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
-                            paddingTop, paddingBottom, paddingLeft, paddingRight, activeBackground, hoveredBackground,
-                            disabledBackground, enabled, action, hoverAction));
+                            paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction, activeBackground,
+                            hoveredBackground, disabledBackground, enabled, action));
         }
     }
 }

@@ -52,27 +52,27 @@ public Builder barColor(Supplier<Color> barColor) {
 ```
 
 ### Event Callbacks and Trigger Methods
-Event callbacks are `Runnable` properties (`Button`'s `action` and `hoverAction`, the inputs' `submitAction`) that default to a no-op `() -> {}` and are set with a single `requireNonNull` setter (no constant overload, no null-as-unset). The component exposes a public trigger method per event (`click()`, `hover()`, `submit()`) that runs the callback only when `isEnabled()` is true; backends call the trigger, never the raw `Runnable`, so the enabled gate lives in one place and applications can trigger the event themselves. Keyboard input that is the equivalent of a pointer event reuses the same triggers instead of adding callbacks: a keyboard focus start counts as a hover start (`hover()`) and the activation key on a focused element counts as a click (`click()`); the Javadoc of the callback setters and triggers names both the pointer and the keyboard events. An event with no pointer equivalent gets its own `Runnable` callback and trigger following the same rules (`TextInput`'s and `NumberInput`'s `submitAction` and `submit()`, run by Enter that ends the editing of the input). The setter's Javadoc states that the callback runs on the host's UI thread and that an exception it throws propagates to the caller of the host's render call; the trigger's Javadoc states when backends call it and that applications may call it on the host's UI thread.
+Event callbacks are `Runnable` properties (`Button`'s `action`, the inputs' `submitAction`) that default to a no-op `() -> {}` and are set with a single `requireNonNull` setter (no constant overload, no null-as-unset). The component exposes a public trigger method per event (`click()`, `submit()`) that runs the callback only when `isEnabled()` is true; backends call the trigger, never the raw `Runnable`, so the enabled gate lives in one place and applications can trigger the event themselves. A component without an enabled state runs its callback from the trigger unconditionally, and so do its subclasses (`Panel.hover(boolean)`, also on a disabled `Button`). Keyboard input that is the equivalent of a pointer event reuses the same triggers instead of adding callbacks: a button drawn with the keyboard focus look counts as hovered (`hover(true)` when it starts, `hover(false)` when it ends) and the activation key on a focused element counts as a click (`click()`); the Javadoc of the callback setters and triggers names both the pointer and the keyboard events. An event with no pointer equivalent gets its own `Runnable` callback and trigger following the same rules (`TextInput`'s and `NumberInput`'s `submitAction` and `submit()`, run by Enter that ends the editing of the input). The setter's Javadoc states that the callback runs on the host's UI thread and that an exception it throws propagates to the caller of the host's render call; the trigger's Javadoc states when backends call it and that applications may call it on the host's UI thread.
 
 ```java
 // Button.Builder
-private Runnable hoverAction = () -> {};
+private Runnable action = () -> {};
 
-public Builder hoverAction(Runnable hoverAction) {
-    this.hoverAction = Objects.requireNonNull(hoverAction, "hoverAction");
+public Builder action(Runnable action) {
+    this.action = Objects.requireNonNull(action, "action");
     return this;
 }
 
 // Button
-public void hover() {
+public void click() {
     if (isEnabled()) {
-        hoverAction.run();
+        action.run();
     }
 }
 ```
 
 ### Callbacks with Arguments
-An event that carries data (coordinates, a mouse button, a wheel delta) uses a nested `@FunctionalInterface` named `<Event>Action` instead of a `Runnable` (`Canvas.ClickAction`, `Canvas.DragAction`, `Canvas.WheelAction`), declared among the component's nested types before its records and the `Builder` (see `java/formatting.md` › Member Ordering), with one `void` abstract method named after the event that takes the event's values as plain parameters (`click(int x, int y, MouseButton button)`). As with `Runnable` callbacks, the builder field defaults to a no-op lambda with unnamed parameters (`(_, _, _) -> {}`) and is set with a single `requireNonNull` setter named after the property (`clickAction(ClickAction)`), with no constant overload and no null-as-unset. The component exposes a public trigger with the same name and parameters as the interface method, which checks object arguments with `requireNonNull` first (also while disabled) and then calls the action only when `isEnabled()` is true; backends call the trigger, never the action. Javadoc follows the event-callback rules above: the setter states that the callback runs on the host's UI thread, that its exceptions propagate to the caller of the host's render call and when it fires; the trigger states when backends call it, what each argument means (units, ranges, values that may lie outside the component) and that applications may call it on the host's UI thread; the interface and its method document every parameter.
+An event that carries data (coordinates, a mouse button, a wheel delta) uses a nested `@FunctionalInterface` named `<Event>Action` instead of a `Runnable` (`Canvas.ClickAction`, `Canvas.DragAction`, `Canvas.WheelAction`, `Panel.HoverAction`), declared among the component's nested types before its records and the `Builder` (see `java/formatting.md` › Member Ordering), with one `void` abstract method named after the event that takes the event's values as plain parameters (`click(int x, int y, MouseButton button)`). As with `Runnable` callbacks, the builder field defaults to a no-op lambda with unnamed parameters (`(_, _, _) -> {}`) and is set with a single `requireNonNull` setter named after the property (`clickAction(ClickAction)`), with no constant overload and no null-as-unset. The component exposes a public trigger with the same name and parameters as the interface method, which checks object arguments with `requireNonNull` first (also while disabled) and then calls the action only when `isEnabled()` is true (unconditionally on a component without an enabled state, see above); backends call the trigger, never the action. Javadoc follows the event-callback rules above: the setter states that the callback runs on the host's UI thread, that its exceptions propagate to the caller of the host's render call and when it fires; the trigger states when backends call it, what each argument means (units, ranges, values that may lie outside the component) and that applications may call it on the host's UI thread; the interface and its method document every parameter.
 
 ```java
 // Canvas

@@ -22,9 +22,9 @@ public class ModalPopup extends Panel {
                        IntBinaryOperator height, Layout layout, Supplier<Background> background,
                        Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
                        Supplier<Panel> tooltip, boolean scrollable, int paddingTop, int paddingBottom,
-                       int paddingLeft, int paddingRight) {
+                       int paddingLeft, int paddingRight, HoverAction hoverAction) {
         super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable, paddingTop,
-                paddingBottom, paddingLeft, paddingRight);
+                paddingBottom, paddingLeft, paddingRight, hoverAction);
     }
 
     /**
