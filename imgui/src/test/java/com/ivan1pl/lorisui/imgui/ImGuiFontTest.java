@@ -40,4 +40,43 @@ class ImGuiFontTest {
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> ImGuiFont.buildGlyphRanges(new short[] { (short) 0x9FAF, 0x4E00, 0 }));
     }
+
+    @Test
+    void shouldRejectNullTextWhenMeasuring() {
+        ImGuiFont font = unboundFont();
+
+        Assertions.assertThrows(NullPointerException.class, () -> font.measureX(null));
+        Assertions.assertThrows(NullPointerException.class, () -> font.measureY(null));
+        Assertions.assertThrows(NullPointerException.class, () -> font.measure(null, new float[2]));
+        Assertions.assertThrows(NullPointerException.class, () -> font.measure(null, null));
+    }
+
+    @Test
+    void shouldRejectOutputShorterThanTwo() {
+        ImGuiFont font = unboundFont();
+
+        IllegalArgumentException empty = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> font.measure("text", new float[0]));
+        IllegalArgumentException single = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> font.measure("text", new float[1]));
+
+        Assertions.assertEquals("Output array must have a length of at least 2: 0", empty.getMessage());
+        Assertions.assertEquals("Output array must have a length of at least 2: 1", single.getMessage());
+    }
+
+    @Test
+    void shouldRejectMeasuringBeforeFirstInitialization() {
+        ImGuiFont font = unboundFont();
+        float[] output = { 1f, 2f };
+
+        Assertions.assertThrows(IllegalStateException.class, () -> font.measureX("text"));
+        Assertions.assertThrows(IllegalStateException.class, () -> font.measureY("text"));
+        Assertions.assertThrows(IllegalStateException.class, () -> font.measure("text", output));
+        Assertions.assertThrows(IllegalStateException.class, () -> font.measure("text", null));
+        Assertions.assertArrayEquals(new float[] { 1f, 2f }, output);
+    }
+
+    private static ImGuiFont unboundFont() {
+        return new ImGuiFont(new byte[0], "test-font", 16, new short[] { 0x0020, 0x00FF, 0 });
+    }
 }

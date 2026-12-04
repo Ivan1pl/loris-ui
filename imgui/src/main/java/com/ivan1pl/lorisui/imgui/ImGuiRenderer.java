@@ -249,6 +249,9 @@ public abstract sealed class ImGuiRenderer
             io.setConfigErrorRecoveryEnableTooltip(false);
             loadFonts(io.getFonts());
             io.getFonts().build();
+            for (ImGuiFont font : fonts) {
+                font.loadMetrics();
+            }
 
             initBackends();
 

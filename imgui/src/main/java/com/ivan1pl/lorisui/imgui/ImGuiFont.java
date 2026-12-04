@@ -18,6 +18,11 @@ import java.util.Objects;
  * be used only while that renderer is initialized. Fonts work only with the Dear ImGui backend; components drawn by
  * any other backend cannot use them.
  *
+ * <p>Measuring: the font can measure text from the end of the renderer's first {@linkplain ImGuiRenderer#initialize()
+ * initialization} on, also while the renderer is disposed, from any thread. It reads the advance of each character of
+ * its glyph ranges, of the tab and of its ellipsis and fallback characters once, when its renderer first loads it;
+ * every other character is measured with the advance of the fallback character, as Dear ImGui draws it.
+ *
  * <p>Glyph ranges select the characters a font includes. They use Dear ImGui's zero-terminated range-pair format: pairs
  * of first and last code points (both inclusive), followed by a {@code 0}. For example,
  * {@code new short[] { 0x0020, 0x00FF, 0x0100, 0x017F, 0 }} includes Basic Latin, Latin-1 Supplement and Latin
@@ -39,6 +44,7 @@ public final class ImGuiFont implements Font {
     private final short[] glyphRanges;
     private long contextPtr;
     private ImFont font;
+    private volatile TextMetrics metrics;
 
     ImGuiFont(byte[] data, String source, int size, short[] glyphRanges) {
         this.data = data;
@@ -97,6 +103,24 @@ public final class ImGuiFont implements Font {
         this.font = font;
     }
 
+    // Called by the renderer after the font atlas is built, while the font is bound; only the first call reads the
+    // advances, as they depend only on the font data and size. Only characters whose glyphs Dear ImGui has already
+    // loaded, or cannot load from the font, are read, so the atlas does not change
+    void loadMetrics() {
+        if (metrics != null) {
+            return;
+        }
+        float lineHeight = font.getLegacySize();
+        char fallbackChar = (char) font.getFallbackChar();
+        char ellipsisChar = (char) font.getEllipsisChar();
+        TextMetrics.Advance advance = c -> font.calcTextSizeAX(lineHeight, Float.MAX_VALUE, 0f, String.valueOf(c));
+        // Without a fallback character Dear ImGui adds a fallback glyph without a code point; U+FFFD is then missing
+        // from the font, so it measures with that glyph's advance
+        float fallbackAdvance = advance.of(fallbackChar != 0 ? fallbackChar : '\uFFFD');
+        char[] extraChars = { '\t', fallbackChar, ellipsisChar };
+        metrics = new TextMetrics(lineHeight, fallbackAdvance, glyphRanges, extraChars, advance);
+    }
+
     void unbind() {
         this.contextPtr = 0L;
         this.font = null;
@@ -114,15 +138,53 @@ public final class ImGuiFont implements Font {
      */
     public void useFont(Runnable runnable) {
         Objects.requireNonNull(runnable, "runnable");
-        if (font == null || contextPtr != ImGuiState.currentContextPtr) {
-            throw new IllegalStateException("Font cannot be used: the renderer it was registered with is not "
-                    + "initialized, or another renderer's context is current");
-        }
+        checkUsable();
         ImGui.pushFont(font, font.getLegacySize());
         try {
             runnable.run();
         } finally {
             ImGui.popFont();
         }
+    }
+
+    @Override
+    public float measureX(String text) {
+        Objects.requireNonNull(text, "text");
+        return loadedMetrics().width(text);
+    }
+
+    @Override
+    public float measureY(String text) {
+        Objects.requireNonNull(text, "text");
+        return loadedMetrics().height(text);
+    }
+
+    @Override
+    public float[] measure(String text, float[] output) {
+        Objects.requireNonNull(text, "text");
+        if (output != null && output.length < 2) {
+            throw new IllegalArgumentException("Output array must have a length of at least 2: " + output.length);
+        }
+        TextMetrics loaded = loadedMetrics();
+        float[] result = output != null ? output : new float[2];
+        result[0] = loaded.width(text);
+        result[1] = loaded.height(text);
+        return result;
+    }
+
+    private void checkUsable() {
+        if (font == null || contextPtr != ImGuiState.currentContextPtr) {
+            throw new IllegalStateException("Font cannot be used: the renderer it was registered with is not "
+                    + "initialized, or another renderer's context is current");
+        }
+    }
+
+    private TextMetrics loadedMetrics() {
+        TextMetrics loaded = metrics;
+        if (loaded == null) {
+            throw new IllegalStateException(
+                    "Font cannot measure text before the renderer it was registered with is first initialized");
+        }
+        return loaded;
     }
 }
