@@ -12,11 +12,26 @@ package com.ivan1pl.lorisui.api.component;
  * {@link Canvas} does not. Only these built-in components, drawn by the backend's built-in support for them, take
  * part: implementing {@code Focusable} on a custom component does not make it focusable.
  *
- * <p>All methods may be called from any thread, and none of them blocks. The backend clears a request once it has
- * granted or dropped it. A request made from another thread at that moment may be lost, and so may a renewed request
- * that gets the same {@link System#nanoTime()} value as the one being cleared. The backend clears requests on the
- * host's UI thread, so a request made on that thread can be lost only in the second way, which needs
- * {@code System.nanoTime()} to return the same value for it as for a request made before the current frame began.
+ * <p>A focusable component runs its focus action, set with its builder's {@code focusAction(...)}, with {@code true}
+ * when it gains the focus and with {@code false} when it loses it, so the two alternate, starting with {@code true}.
+ * The gain and the loss are the changes of {@link #isFocused()}: the component also loses the focus when it is
+ * disabled or not drawn, and when the host releases the UI, for example when its display is closed. The backend runs
+ * the action at the end of the frame in which the focus changed, after it has updated {@code isFocused()} of every
+ * component and handled the frame's focus requests, so the action sees the new focus of all of them, and a request it
+ * makes is judged in a later frame. Of the actions due in one frame, those for a loss run before those for a gain. On
+ * a release, the actions run with {@code false} during the release, after the UI's resources are released.
+ *
+ * <p>An exception thrown by a focus action propagates to the caller of the host's render call, or of the call that
+ * releases the UI. The frame still counts as completed: its focus changes and granted requests stay in effect. The
+ * actions still due in that frame run first at the end of the next frame the backend completes, or during the release,
+ * so they may see a focus that has changed again since. A release runs every due action, also after one throws.
+ *
+ * <p>All methods except {@link #focusChanged(boolean)} may be called from any thread, and none of them blocks. The
+ * backend clears a request once it has granted or dropped it. A request made from another thread at that moment may be
+ * lost, and so may a renewed request that gets the same {@link System#nanoTime()} value as the one being cleared. The
+ * backend clears requests on the host's UI thread, so a request made on that thread can be lost only in the second
+ * way, which needs {@code System.nanoTime()} to return the same value for it as for a request made before the current
+ * frame began.
  *
  * <p>Limitations:
  * <ul>
@@ -110,8 +125,9 @@ public interface Focusable extends Component {
      * clears the new focus, and the activation key acts on the newly focused button or combo box.
      *
      * <p><b>Dropped requests.</b> A judged request that is not granted is dropped; it is never kept for a later draw.
-     * A kept request is dropped too when the frame in which it would be granted fails. A request for a component that
-     * is not drawn stays pending, as {@link #requestsFocus()} reports, until the component is drawn again. Once a
+     * A kept request is dropped too when the frame in which it would be granted fails while the UI is being drawn, but
+     * not when only a focus action throws, as the interface description explains. A request for a component that is
+     * not drawn stays pending, as {@link #requestsFocus()} reports, until the component is drawn again. Once a
      * request is granted or dropped, the backend clears it with {@code setRequestsFocus(false)}, but only while its
      * stamp is unchanged, so a request renewed in the meantime is kept, apart from the races the interface
      * description explains.
@@ -128,4 +144,29 @@ public interface Focusable extends Component {
      * @return the time stamp of the most recent focus request, or {@code 0} if the focus was never requested
      */
     long getFocusRequestTime();
+
+    /**
+     * Runs the component's focus action with the given state, also while the component is disabled. Backends call
+     * this on the host's UI thread with {@code true} when the component gains the focus and with {@code false} when it
+     * loses it, as described in the {@linkplain Focusable interface description}. Applications may call it on the
+     * host's UI thread to run the focus action as if the focus had been gained or lost; this does not change the
+     * focus or {@link #isFocused()}.
+     *
+     * @param focused {@code true} when the component gains the focus, {@code false} when it loses it
+     */
+    void focusChanged(boolean focused);
+
+    /**
+     * An action run when a component gains or loses the focus, as described in the
+     * {@linkplain Focusable interface description}.
+     */
+    @FunctionalInterface
+    interface FocusAction {
+        /**
+         * Runs the action.
+         *
+         * @param focused {@code true} when the component gains the focus, {@code false} when it loses it
+         */
+        void focusChanged(boolean focused);
+    }
 }

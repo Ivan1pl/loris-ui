@@ -6,6 +6,8 @@ import com.ivan1pl.lorisui.api.component.style.ComboBoxStyle;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -107,6 +109,34 @@ class ComboBoxTest {
                 () -> Assertions.assertNull(byDefault.getDisabledStyle()),
                 () -> Assertions.assertSame(disabledStyle, styled.getDisabledStyle()),
                 () -> Assertions.assertNull(unset.getDisabledStyle()));
+    }
+
+    @Test
+    void shouldRunFocusActionWhileDisabledWithoutChangingFocus() {
+        Focusable.FocusAction focusAction = Mockito.mock(Focusable.FocusAction.class);
+        Focusable component = ComboBox.builder(String.class)
+                .enabled(false)
+                .focusAction(focusAction)
+                .build();
+
+        component.focusChanged(true);
+        component.focusChanged(false);
+
+        Assertions.assertFalse(component.isFocused());
+        InOrder inOrder = Mockito.inOrder(focusAction);
+        inOrder.verify(focusAction).focusChanged(true);
+        inOrder.verify(focusAction).focusChanged(false);
+        inOrder.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldRejectNullFocusActionAndDoNothingOnFocusByDefault() {
+        ComboBox.Builder<String> builder = ComboBox.builder(String.class);
+
+        assertNullPointer("focusAction", () -> builder.focusAction(null));
+        Focusable component = builder.build();
+        Assertions.assertDoesNotThrow(() -> component.focusChanged(true));
+        Assertions.assertDoesNotThrow(() -> component.focusChanged(false));
     }
 
     @Test

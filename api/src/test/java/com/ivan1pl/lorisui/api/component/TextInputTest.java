@@ -4,6 +4,7 @@ import com.ivan1pl.lorisui.api.component.style.TextInputStyle;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -133,6 +134,34 @@ class TextInputTest {
                 () -> Assertions.assertNull(defaultInput.getDisabledStyle()),
                 () -> Assertions.assertSame(disabledStyle, styledInput.getDisabledStyle()),
                 () -> Assertions.assertNull(resetInput.getDisabledStyle()));
+    }
+
+    @Test
+    void shouldRunFocusActionWhileDisabledWithoutChangingFocus() {
+        Focusable.FocusAction focusAction = Mockito.mock(Focusable.FocusAction.class);
+        Focusable component = TextInput.builder().value(() -> "", mockSetter())
+                .enabled(false)
+                .focusAction(focusAction)
+                .build();
+
+        component.focusChanged(true);
+        component.focusChanged(false);
+
+        Assertions.assertFalse(component.isFocused());
+        InOrder inOrder = Mockito.inOrder(focusAction);
+        inOrder.verify(focusAction).focusChanged(true);
+        inOrder.verify(focusAction).focusChanged(false);
+        inOrder.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldRejectNullFocusActionAndDoNothingOnFocusByDefault() {
+        TextInput.Builder builder = TextInput.builder().value(() -> "", mockSetter());
+
+        assertNullPointer("focusAction", () -> builder.focusAction(null));
+        Focusable component = builder.build();
+        Assertions.assertDoesNotThrow(() -> component.focusChanged(true));
+        Assertions.assertDoesNotThrow(() -> component.focusChanged(false));
     }
 
     @Test

@@ -1,7 +1,9 @@
 package com.ivan1pl.lorisui.imgui.impl;
 
 import com.ivan1pl.lorisui.api.component.Focusable;
+import com.ivan1pl.lorisui.api.screen.DeferredRelease;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -9,6 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
 
 // LorisUI's keyboard focus across the renderers of one frame. Each frame works on a copy of the last completed frame's
@@ -23,6 +26,8 @@ import java.util.Set;
 // An input is released when the anchor leaves it, derived once from the committed anchor after the Tab moves and the
 // requests, so a request undoing a same-frame Tab move releases nothing and a Tab or a request releases alike.
 // The focus is tracked and written back whether keyboard navigation is enabled or not; the switch only gates the keys.
+// The focus actions run last in endFrame, once the frame is committed, every change is written and the requests are
+// settled, so a throwing action affects neither the frame's state nor the other components' isFocused().
 public final class KeyboardFocus {
     public static final int FOCUS_LOOK = 1;
     public static final int KEYBOARD_FOCUS_STARTED = 1 << 1;
@@ -48,6 +53,10 @@ public final class KeyboardFocus {
     private Set<Integer> committedFocusedIds = new HashSet<>();
     // The Focusables last written as focused, compared by identity: each component instance has its own focus state
     private Set<Focusable> committedFocused = newIdentitySet();
+    // Written focus changes whose focus action has not run yet, in write order; each is removed before its action runs,
+    // so a throwing action leaves the rest to the next endFrame. reset() only queues; the renderer's release then runs
+    // them all with runAllFocusActions, after its own steps
+    private final Queue<FocusChange> pendingFocusActions = new ArrayDeque<>();
     // Only drawn frames, completed with at least one element, age requests; until one completes, all are accepted
     private long lastDrawnFrameStart;
     private boolean hasDrawnFrame;
@@ -194,6 +203,7 @@ public final class KeyboardFocus {
         }
         writeFocus(focused);
         settleRequests();
+        runFocusActions();
     }
 
     // A failed frame leaves the last completed frame in place and writes no focus; the moves and the requests it
@@ -545,19 +555,39 @@ public final class KeyboardFocus {
         }
     }
 
-    // Writes changes only, so a Focusable that stays focused, or stays unfocused, is not written again
+    // Writes changes only, so a Focusable that stays focused, or stays unfocused, is not written again; the losses
+    // first, and each change is queued for its focus action in the same order
     private void writeFocus(Set<Focusable> focused) {
         Set<Focusable> previous = committedFocused;
         committedFocused = focused;
         for (Focusable focusable : previous) {
             if (!focused.contains(focusable)) {
                 focusable.setFocused(false);
+                pendingFocusActions.add(new FocusChange(focusable, false));
             }
         }
         for (Focusable focusable : focused) {
             if (!previous.contains(focusable)) {
                 focusable.setFocused(true);
+                pendingFocusActions.add(new FocusChange(focusable, true));
             }
+        }
+    }
+
+    // Runs every queued action, also after one throws; the first failure propagates with the others suppressed
+    public void runAllFocusActions() {
+        Runnable[] actions = new Runnable[pendingFocusActions.size()];
+        for (int i = 0; i < actions.length; i++) {
+            FocusChange change = pendingFocusActions.remove();
+            actions[i] = () -> change.focusable().focusChanged(change.focused());
+        }
+        DeferredRelease.runAll(actions);
+    }
+
+    private void runFocusActions() {
+        while (!pendingFocusActions.isEmpty()) {
+            FocusChange change = pendingFocusActions.remove();
+            change.focusable().focusChanged(change.focused());
         }
     }
 
@@ -649,4 +679,6 @@ public final class KeyboardFocus {
     private record Element(int id, Kind kind, boolean enabled, boolean selected, int scope, Focusable focusable) {}
 
     private record Scope(int depth, boolean combo, int ownerId) {}
+
+    private record FocusChange(Focusable focusable, boolean focused) {}
 }

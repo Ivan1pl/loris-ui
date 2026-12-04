@@ -24,8 +24,8 @@ import java.util.function.Supplier;
  * while it is expanded closes its list at once. Programmatic changes are not affected:
  * {@link #setSelectedItem(Object)} keeps working while the combo box is disabled.
  * <p>
- * A combo box is {@link Focusable}: an application can read whether it has the focus and request the focus for it.
- * Create instances with {@link #builder(Class)}.
+ * A combo box is {@link Focusable}: an application can read whether it has the focus, request the focus for it and
+ * run an action when the focus changes. Create instances with {@link #builder(Class)}.
  *
  * @param <ItemType> type of the item values
  */
@@ -39,12 +39,13 @@ public class ComboBox<ItemType> implements Focusable {
     private final ComboBoxStyle disabledStyle;
     private final ComboBoxPopupStyle popupStyle;
     private final ComboBoxItemStyle itemStyle;
+    private final FocusAction focusAction;
     private final FocusState focusState = new FocusState();
     private ItemType selectedItem;
 
     private ComboBox(int width, int height, Item<ItemType>[] items, Panel emptySelectionLabel, ComboBoxStyle style,
                      Supplier<Boolean> enabled, ComboBoxStyle disabledStyle, ComboBoxPopupStyle popupStyle,
-                     ComboBoxItemStyle itemStyle) {
+                     ComboBoxItemStyle itemStyle, FocusAction focusAction) {
         this.width = width;
         this.height = height;
         this.items = items;
@@ -54,6 +55,7 @@ public class ComboBox<ItemType> implements Focusable {
         this.disabledStyle = disabledStyle;
         this.popupStyle = popupStyle;
         this.itemStyle = itemStyle;
+        this.focusAction = focusAction;
     }
 
     /**
@@ -199,6 +201,11 @@ public class ComboBox<ItemType> implements Focusable {
         return focusState.getFocusRequestTime();
     }
 
+    @Override
+    public void focusChanged(boolean focused) {
+        focusAction.focusChanged(focused);
+    }
+
     /**
      * Creates a builder for a combo box.
      *
@@ -225,9 +232,9 @@ public class ComboBox<ItemType> implements Focusable {
      * Builder for {@link ComboBox}, obtained from {@link ComboBox#builder(Class)}.
      * <p>
      * No property is required. Unless set, the combo box has no items, its empty-selection label is an empty panel of
-     * size 0 &times; 0, its styles keep the toolkit defaults, it is enabled and it has no disabled style. The size is
-     * derived from the empty-selection label when it is not set (see {@link #build()}), so set either
-     * {@link #size(int, int)} or a sized empty-selection label.
+     * size 0 &times; 0, its styles keep the toolkit defaults, it is enabled, it has no disabled style and a change of
+     * its focus does nothing. The size is derived from the empty-selection label when it is not set (see
+     * {@link #build()}), so set either {@link #size(int, int)} or a sized empty-selection label.
      *
      * @param <ItemType> type of the item values
      */
@@ -241,6 +248,7 @@ public class ComboBox<ItemType> implements Focusable {
         private ComboBoxStyle disabledStyle = null;
         private ComboBoxPopupStyle popupStyle = ComboBoxPopupStyle.builder().build();
         private ComboBoxItemStyle itemStyle = ComboBoxItemStyle.builder().build();
+        private FocusAction focusAction = _ -> {};
 
         private Builder() {}
 
@@ -367,6 +375,21 @@ public class ComboBox<ItemType> implements Focusable {
         }
 
         /**
+         * Sets the action run with {@code true} when the combo box gains the focus and with {@code false} when it
+         * loses it, as described for {@link Focusable}. It runs on the host's UI thread. An exception thrown by the
+         * focus action propagates to the caller of the host's render call. By default a change of the focus does
+         * nothing.
+         *
+         * @param focusAction the focus action; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code focusAction} is {@code null}
+         */
+        public Builder<ItemType> focusAction(FocusAction focusAction) {
+            this.focusAction = Objects.requireNonNull(focusAction, "focusAction");
+            return this;
+        }
+
+        /**
          * Builds the combo box.
          * <p>
          * When the size is unset or 0, the default size comes from the empty-selection label, measured for a screen
@@ -380,7 +403,7 @@ public class ComboBox<ItemType> implements Focusable {
             int height = this.height == 0 ? emptySelectionLabel.getHeight(0, 0) : this.height;
             int width = this.width == 0 ? emptySelectionLabel.getWidth(0, 0) + height : this.width;
             return new ComboBox<>(width, height, items.toArray(Item[]::new), emptySelectionLabel, style, enabled,
-                    disabledStyle, popupStyle, itemStyle);
+                    disabledStyle, popupStyle, itemStyle, focusAction);
         }
     }
 }

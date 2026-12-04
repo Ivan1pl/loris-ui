@@ -111,6 +111,34 @@ class ButtonTest {
     }
 
     @Test
+    void shouldRunFocusActionWhileDisabledWithoutChangingFocus() {
+        Focusable.FocusAction focusAction = Mockito.mock(Focusable.FocusAction.class);
+        Focusable component = Button.buttonBuilder("button").size(10, 10)
+                .enabled(false)
+                .focusAction(focusAction)
+                .build();
+
+        component.focusChanged(true);
+        component.focusChanged(false);
+
+        Assertions.assertFalse(component.isFocused());
+        InOrder inOrder = Mockito.inOrder(focusAction);
+        inOrder.verify(focusAction).focusChanged(true);
+        inOrder.verify(focusAction).focusChanged(false);
+        inOrder.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldRejectNullFocusActionAndDoNothingOnFocusByDefault() {
+        Button.Builder builder = Button.buttonBuilder("button").size(10, 10);
+
+        assertNullPointer("focusAction", () -> builder.focusAction(null));
+        Focusable component = builder.build();
+        Assertions.assertDoesNotThrow(() -> component.focusChanged(true));
+        Assertions.assertDoesNotThrow(() -> component.focusChanged(false));
+    }
+
+    @Test
     void shouldDelegateFocusStateToItsHolder() {
         Focusable button = Button.buttonBuilder("button")
                 .size(10, 10)

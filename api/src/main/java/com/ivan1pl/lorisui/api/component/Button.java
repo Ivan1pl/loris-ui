@@ -28,7 +28,8 @@ import java.util.function.Supplier;
  *
  * <p>With {@linkplain com.ivan1pl.lorisui.api.backend.Backend keyboard navigation}, an enabled button that has
  * keyboard focus is drawn with its hovered background, and the activation key clicks it. A button is
- * {@link Focusable}: an application can read whether it has the focus and request the focus for it.
+ * {@link Focusable}: an application can read whether it has the focus, request the focus for it and run an action
+ * when the focus changes.
  *
  * <p>Create a button with {@link #buttonBuilder(String)} or {@link #buttonBuilder(Supplier)}. Its ID follows the
  * same rules as a {@link Panel} ID.
@@ -39,6 +40,7 @@ public class Button extends Panel implements Focusable {
     private final Supplier<Background> disabledBackground;
     private final Supplier<Boolean> enabled;
     private final Runnable action;
+    private final FocusAction focusAction;
     private final FocusState focusState = new FocusState();
 
     private Button(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
@@ -47,7 +49,7 @@ public class Button extends Panel implements Focusable {
                    boolean scrollable, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
                    HoverAction hoverAction, Supplier<Background> activeBackground,
                    Supplier<Background> hoveredBackground, Supplier<Background> disabledBackground,
-                   Supplier<Boolean> enabled, Runnable action) {
+                   Supplier<Boolean> enabled, Runnable action, FocusAction focusAction) {
         super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable, paddingTop,
                 paddingBottom, paddingLeft, paddingRight, hoverAction);
         this.activeBackground = activeBackground;
@@ -55,6 +57,7 @@ public class Button extends Panel implements Focusable {
         this.disabledBackground = disabledBackground;
         this.enabled = enabled;
         this.action = action;
+        this.focusAction = focusAction;
     }
 
     /**
@@ -118,6 +121,11 @@ public class Button extends Panel implements Focusable {
     @Override
     public long getFocusRequestTime() {
         return focusState.getFocusRequestTime();
+    }
+
+    @Override
+    public void focusChanged(boolean focused) {
+        focusAction.focusChanged(focused);
     }
 
     /**
@@ -185,7 +193,7 @@ public class Button extends Panel implements Focusable {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional and default as for a {@link Panel.Builder}; in addition the button has no hovered, active or disabled
-     * background, is enabled and does nothing when clicked.
+     * background, is enabled and does nothing when clicked or when its focus changes.
      */
     public static class Builder extends BaseBuilder<Button, Builder> {
         private Supplier<Background> activeBackground = () -> null;
@@ -193,6 +201,7 @@ public class Button extends Panel implements Focusable {
         private Supplier<Background> disabledBackground = () -> null;
         private Supplier<Boolean> enabled = () -> true;
         private Runnable action = () -> {};
+        private FocusAction focusAction = _ -> {};
 
         private Builder(Supplier<String> id) {
             super(id);
@@ -404,13 +413,27 @@ public class Button extends Panel implements Focusable {
             return this;
         }
 
+        /**
+         * Sets the action run with {@code true} when the button gains the focus and with {@code false} when it loses
+         * it, as described for {@link Focusable}. It runs on the host's UI thread. An exception thrown by the focus
+         * action propagates to the caller of the host's render call. By default a change of the focus does nothing.
+         *
+         * @param focusAction the focus action; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code focusAction} is {@code null}
+         */
+        public Builder focusAction(FocusAction focusAction) {
+            this.focusAction = Objects.requireNonNull(focusAction, "focusAction");
+            return this;
+        }
+
         @Override
         public Button build() {
             return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
                             paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction) ->
                     new Button(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
                             paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction, activeBackground,
-                            hoveredBackground, disabledBackground, enabled, action));
+                            hoveredBackground, disabledBackground, enabled, action, focusAction));
         }
     }
 }

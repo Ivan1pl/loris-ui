@@ -389,9 +389,9 @@ public abstract sealed class ImGuiRenderer
      * context is destroyed.
      * Afterwards the renderer can be initialized again, and the registered fonts stay valid. The keyboard focus is
      * cleared: every {@link com.ivan1pl.lorisui.api.component.Focusable} that had it reports
-     * {@link com.ivan1pl.lorisui.api.component.Focusable#isFocused() isFocused()} {@code false}, and, as for a new
-     * renderer, pending focus requests are kept however old they are until a frame that draws a button, input or
-     * combo box completes.
+     * {@link com.ivan1pl.lorisui.api.component.Focusable#isFocused() isFocused()} {@code false} and, as the last
+     * release step, runs its focus action with {@code false}; as for a new renderer, pending focus requests are kept
+     * however old they are until a frame that draws a button, input or combo box completes.
      *
      * <p>Does nothing if the renderer is not initialized. Every release step runs even when an earlier one fails, and
      * the renderer is uninitialized afterwards in any case.
@@ -469,7 +469,9 @@ public abstract sealed class ImGuiRenderer
             try {
                 beginKeyboardFocusFrame();
                 screen.render(backend, uiWidth, uiHeight, bundleKeyResolver);
-                // Committed before drawing, so a failure while drawing or updating text input keeps this frame's focus
+                // Committed before drawing, so a failure while drawing or updating text input keeps this frame's focus.
+                // It runs the focus actions last, so one that throws reaches the catch with the frame committed, and
+                // discardFrame then changes nothing
                 keyboardFocus.endFrame();
             } catch (Throwable failure) {
                 keyboardFocus.discardFrame();
@@ -609,7 +611,13 @@ public abstract sealed class ImGuiRenderer
         }
     }
 
+    // The focus actions of the released focus run as the last step, outside releaseResources' finally, so a throwing
+    // action cannot skip a cleanup
     private void release() {
+        DeferredRelease.runAll(this::releaseResources, keyboardFocus::runAllFocusActions);
+    }
+
+    private void releaseResources() {
         try {
             if (context != null) {
                 ImGuiContext destroyed = context;

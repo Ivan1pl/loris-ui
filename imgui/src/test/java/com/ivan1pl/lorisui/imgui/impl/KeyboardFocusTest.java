@@ -974,6 +974,144 @@ class KeyboardFocusTest {
     }
 
     @Test
+    void shouldRunFocusActionsAfterWritingEveryChangeWithLossesFirst() {
+        KeyboardFocus focus = new KeyboardFocus();
+        List<String> log = new ArrayList<>();
+        focusable(ID_A).setFocusAction(focused -> log.add("A " + focused + ", B " + focusable(ID_B).isFocused()));
+        focusable(ID_B).setFocusAction(focused -> log.add("B " + focused + ", A " + focusable(ID_A).isFocused()));
+        frame(focus, ID_A, ID_B, ID_C);
+
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+        frame(focus, ID_A, ID_B, ID_C);
+
+        Assertions.assertEquals(List.of("A true, B false", "A false, B true", "B true, A false"), log);
+    }
+
+    @Test
+    void shouldRunFocusActionWithFalseWhileFocusedButtonIsDisabledAndTrueWhenEnabledAgain() {
+        KeyboardFocus focus = new KeyboardFocus();
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(2);
+        frame(focus, ID_A, ID_B, ID_C);
+
+        frameWithDisabledB(focus);
+        List<Boolean> actionsWhileDisabled = List.copyOf(focusable(ID_B).getFocusActions());
+        frame(focus, ID_A, ID_B, ID_C);
+
+        Assertions.assertEquals(List.of(true, false), actionsWhileDisabled);
+        Assertions.assertEquals(List.of(true, false, true), focusable(ID_B).getFocusActions());
+    }
+
+    @Test
+    void shouldRunFocusActionsLeftByThrowingActionAtNextCompletedFrame() {
+        KeyboardFocus focus = new KeyboardFocus();
+        IllegalStateException failure = new IllegalStateException("focus action");
+        focusable(ID_A).setFocusAction(focused -> {
+            if (!focused) {
+                throw failure;
+            }
+        });
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+
+        focus.queueMove(1);
+        IllegalStateException thrown = Assertions.assertThrows(IllegalStateException.class,
+                () -> frame(focus, ID_A, ID_B, ID_C));
+        boolean focusedAfterThrow = focusable(ID_B).isFocused();
+        focus.discardFrame();
+        begin(focus);
+        focus.discardFrame();
+        List<Boolean> actionsBeforeCompletedFrame = List.copyOf(focusable(ID_B).getFocusActions());
+        int[] nextFrame = frame(focus, ID_A, ID_B, ID_C);
+
+        Assertions.assertSame(failure, thrown);
+        Assertions.assertTrue(focusedAfterThrow);
+        Assertions.assertEquals(List.of(), actionsBeforeCompletedFrame);
+        Assertions.assertArrayEquals(new int[] {0, KeyboardFocus.FOCUS_LOOK, 0}, nextFrame);
+        Assertions.assertEquals(List.of(true), focusable(ID_B).getFocusActions());
+        Assertions.assertEquals(List.of(true, false), focusable(ID_A).getFocusActions());
+    }
+
+    @Test
+    void shouldRunFocusActionsOfResetOnlyWhenAllAreRunAndKeepOrderWithLaterGain() {
+        KeyboardFocus focus = new KeyboardFocus();
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+
+        focus.reset();
+        boolean focusedAfterReset = focusable(ID_A).isFocused();
+        List<Boolean> actionsAfterReset = List.copyOf(focusable(ID_A).getFocusActions());
+        focus.runAllFocusActions();
+        List<Boolean> actionsAfterRunAll = List.copyOf(focusable(ID_A).getFocusActions());
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+
+        Assertions.assertFalse(focusedAfterReset);
+        Assertions.assertEquals(List.of(true), actionsAfterReset);
+        Assertions.assertEquals(List.of(true, false), actionsAfterRunAll);
+        Assertions.assertEquals(List.of(true, false, true), focusable(ID_A).getFocusActions());
+    }
+
+    @Test
+    void shouldRunEveryFocusActionWhenRunningAllAndThrowFirstFailure() {
+        KeyboardFocus focus = new KeyboardFocus();
+        IllegalStateException failure = new IllegalStateException("focus action");
+        focusable(ID_A).setFocusAction(focused -> {
+            if (!focused) {
+                throw failure;
+            }
+        });
+        focusable(ID_B).setFocusAction(_ -> {
+            throw new IllegalStateException("second focus action");
+        });
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        IllegalStateException frameFailure = Assertions.assertThrows(IllegalStateException.class,
+                () -> frame(focus, ID_A, ID_B, ID_C));
+        focus.discardFrame();
+
+        focus.reset();
+        IllegalStateException thrown = Assertions.assertThrows(IllegalStateException.class,
+                focus::runAllFocusActions);
+
+        // B's gain was left by A's throwing loss; the reset adds B's loss
+        Assertions.assertSame(failure, frameFailure);
+        Assertions.assertEquals("second focus action", thrown.getMessage());
+        Assertions.assertEquals(1, thrown.getSuppressed().length);
+        Assertions.assertEquals(List.of(true, false), focusable(ID_B).getFocusActions());
+        Assertions.assertEquals(List.of(true, false), focusable(ID_A).getFocusActions());
+    }
+
+    @Test
+    void shouldKeepFocusRequestMadeByFocusActionForNextFrame() {
+        KeyboardFocus focus = new KeyboardFocus();
+        focusable(ID_A).setFocusAction(focused -> {
+            if (focused) {
+                requestFocus(ID_C);
+            }
+        });
+        frame(focus, ID_A, ID_B, ID_C);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B, ID_C);
+
+        boolean pendingAfterAction = focusable(ID_C).requestsFocus();
+        int[] nextFrame = frame(focus, ID_A, ID_B, ID_C);
+
+        Assertions.assertTrue(pendingAfterAction);
+        Assertions.assertArrayEquals(new int[] {0, 0, FOCUS_STARTED}, nextFrame);
+        Assertions.assertFalse(focusable(ID_C).requestsFocus());
+        Assertions.assertEquals(List.of(true, false), focusable(ID_A).getFocusActions());
+    }
+
+    @Test
     void shouldGrantRequestPerKindAtNextFrameAndClearIt() {
         KeyboardFocus focus = new KeyboardFocus();
         kindsFrame(focus);

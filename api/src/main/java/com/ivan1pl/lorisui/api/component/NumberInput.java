@@ -20,8 +20,8 @@ import java.util.function.Supplier;
  * disabled while it is being edited stops being edited at once. Programmatic changes are not affected:
  * {@link #validateInput(String)} and the bound getter and setter keep working while the input field is disabled.
  * <p>
- * An input field is {@link Focusable}: an application can read whether it has the focus and request the focus for
- * it. Create instances with {@link #builder()}.
+ * An input field is {@link Focusable}: an application can read whether it has the focus, request the focus for it
+ * and run an action when the focus changes. Create instances with {@link #builder()}.
  */
 public class NumberInput implements Focusable {
     private final Supplier<Integer> minValue;
@@ -34,11 +34,13 @@ public class NumberInput implements Focusable {
     private final Supplier<Boolean> enabled;
     private final TextInputStyle disabledStyle;
     private final Runnable submitAction;
+    private final FocusAction focusAction;
     private final FocusState focusState = new FocusState();
 
     private NumberInput(Supplier<Integer> minValue, Supplier<Integer> maxValue, Supplier<Integer> valueGetter,
                         Consumer<Integer> valueSetter, int width, Font font, TextInputStyle style,
-                        Supplier<Boolean> enabled, TextInputStyle disabledStyle, Runnable submitAction) {
+                        Supplier<Boolean> enabled, TextInputStyle disabledStyle, Runnable submitAction,
+                        FocusAction focusAction) {
         this.minValue = minValue;
         this.maxValue = maxValue;
         this.valueGetter = valueGetter;
@@ -49,6 +51,7 @@ public class NumberInput implements Focusable {
         this.enabled = enabled;
         this.disabledStyle = disabledStyle;
         this.submitAction = submitAction;
+        this.focusAction = focusAction;
     }
 
     /**
@@ -133,6 +136,11 @@ public class NumberInput implements Focusable {
         return focusState.getFocusRequestTime();
     }
 
+    @Override
+    public void focusChanged(boolean focused) {
+        focusAction.focusChanged(focused);
+    }
+
     /**
      * Runs the input field's submit action if the input field is currently {@link #isEnabled() enabled}; does nothing
      * otherwise. Backends call this when the user submits the input field as described for
@@ -179,7 +187,8 @@ public class NumberInput implements Focusable {
      * <p>
      * The value bindings are required: call {@link #value(Supplier, Consumer)} before {@link #build()}. Unless set,
      * the minimum value is 0, the maximum value is {@link Integer#MAX_VALUE}, the width, font and style keep the
-     * toolkit defaults, the input field is enabled and has no disabled style, and submitting does nothing.
+     * toolkit defaults, the input field is enabled and has no disabled style, and submitting or a change of the focus
+     * does nothing.
      */
     public static class Builder {
         private Supplier<Integer> minValue = () -> 0;
@@ -192,6 +201,7 @@ public class NumberInput implements Focusable {
         private Supplier<Boolean> enabled = () -> true;
         private TextInputStyle disabledStyle = null;
         private Runnable submitAction = () -> {};
+        private FocusAction focusAction = _ -> {};
 
         private Builder() {}
 
@@ -348,6 +358,21 @@ public class NumberInput implements Focusable {
         }
 
         /**
+         * Sets the action run with {@code true} when the input field gains the focus and with {@code false} when it
+         * loses it, as described for {@link Focusable}. It runs on the host's UI thread. An exception thrown by the
+         * focus action propagates to the caller of the host's render call. By default a change of the focus does
+         * nothing.
+         *
+         * @param focusAction the focus action; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code focusAction} is {@code null}
+         */
+        public Builder focusAction(FocusAction focusAction) {
+            this.focusAction = Objects.requireNonNull(focusAction, "focusAction");
+            return this;
+        }
+
+        /**
          * Builds the number input. Unless set, the minimum value is 0 and the maximum value is
          * {@link Integer#MAX_VALUE}.
          *
@@ -357,7 +382,7 @@ public class NumberInput implements Focusable {
         public NumberInput build() {
             return new NumberInput(minValue, maxValue, Objects.requireNonNull(valueGetter, "valueGetter"),
                     Objects.requireNonNull(valueSetter, "valueSetter"), width, font, style, enabled, disabledStyle,
-                    submitAction);
+                    submitAction, focusAction);
         }
     }
 }
