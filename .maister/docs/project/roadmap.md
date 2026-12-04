@@ -40,6 +40,7 @@ This roadmap lists the open work for LorisUI. Priorities follow the maintainer's
 - [ ] Performance: avoid per-pixel `Color` allocation in texture masking, and cache the superclass renderer lookup
 - [ ] Optional hover action for `TabbedPanel` tabs
 - [ ] **Custom focusable components** — let custom components implementing `Focusable` take part in keyboard focus: a public registration helper in an exported `imgui` package that custom renderers call (wrapping the internal `KeyboardFocus` registration, with public element kinds and result flags such as the focus look, focus start, activation and input focus/release), plus guidance on component-derived ImGui IDs; today only the built-in renderers register, so `Focusable` on a custom component does nothing `[Effort: M]`
+- [ ] **Dynamic font sizes** — register a font once and let `Text`, `TextInput` and `NumberInput` pick its size (`font(Font, size)`), with Dear ImGui 1.92's dynamic fonts. Blocked: they need renderer backends that support `ImGuiBackendFlags_RendererHasTextures`, and imgui-java 1.92.7.1's GL3 and SDL_GPU backends, our GLES3 and Vulkan ports, and the binding itself (no `ImTextureData` or texture-update list) do not; without it the atlas is locked after the first frame, a font is baked only at its load size (a size of 0 fails an assertion that ends the JVM) and other sizes are scaled from it. Revisit when imgui-java exposes texture updates `[Effort: M]`
 - [ ] NEAREST canvas filtering on SDL_GPU (per-texture sampler; needs an `ImGuiImplSdlGpu3` port) — canvas pixels are smoothed there today
 - [ ] Deferred canvas uploads on the frame command buffer (optional) — today each edited canvas uploads synchronously with its own submission, and on Vulkan a fence wait and a staging allocation per frame, so frames with canvas edits run with one frame in flight
 - [ ] Canvas runtime resize (optional) — display size and resolution are fixed when a `Canvas` is built
@@ -48,4 +49,4 @@ This roadmap lists the open work for LorisUI. Priorities follow the maintainer's
 ---
 **Effort Scale**: `S`: 2-3 days | `M`: 1 week | `L`: 2+ weeks
 
-*Generated during Maister initialization on 2026-10-10 from codebase analysis and maintainer goals; trimmed to open work on 2026-10-12; updated 2026-11-02, 2026-11-19, 2026-11-26, 2026-11-27, 2026-12-02 and 2026-12-03.*
+*Generated during Maister initialization on 2026-10-10 from codebase analysis and maintainer goals; trimmed to open work on 2026-10-12; updated 2026-11-02, 2026-11-19, 2026-11-26, 2026-11-27, 2026-12-02, 2026-12-03 and 2026-12-04.*
