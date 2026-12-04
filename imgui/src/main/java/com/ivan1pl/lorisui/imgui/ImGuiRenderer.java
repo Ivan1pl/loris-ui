@@ -103,6 +103,7 @@ public abstract sealed class ImGuiRenderer
     private final long windowHandle;
     private final List<ImGuiFont> fonts = new ArrayList<>();
     private final KeyboardFocus keyboardFocus = new KeyboardFocus();
+    private final DisplayScaling displayScaling = new DisplayScaling();
     private ImGuiContext context;
     private boolean rendering = false;
 
@@ -247,7 +248,9 @@ public abstract sealed class ImGuiRenderer
             // assert.
             io.setConfigErrorRecoveryEnableAssert(false);
             io.setConfigErrorRecoveryEnableTooltip(false);
-            loadFonts(io.getFonts());
+            float displayScale = backend.getDisplayScale();
+            displayScaling.reset(displayScale);
+            loadFonts(io.getFonts(), displayScale);
             io.getFonts().build();
             for (ImGuiFont font : fonts) {
                 font.loadMetrics();
@@ -332,6 +335,21 @@ public abstract sealed class ImGuiRenderer
     }
 
     /**
+     * Sets the display scale on the backend this renderer draws with, as described for
+     * {@link ImGuiBackend#setDisplayScale}. The default is 1. The variant's {@code render} method still takes the
+     * window size in logical window coordinates; the screens receive it in UI pixels.
+     *
+     * <p>Can be called at any time on the host's UI thread, whether or not the renderer is initialized; the new scale
+     * takes effect from the next frame.
+     *
+     * @param scale display scale, from 0.25 to 4
+     * @throws IllegalArgumentException if {@code scale} is below 0.25, above 4 or not a number
+     */
+    public void setDisplayScale(float scale) {
+        backend.setDisplayScale(scale);
+    }
+
+    /**
      * Sets the key that activates the keyboard-focused element on the backend this renderer draws with, as described
      * for {@link com.ivan1pl.lorisui.api.backend.Backend#setActivationKey}. The default is
      * {@link ActivationKey#ENTER}.
@@ -406,6 +424,10 @@ public abstract sealed class ImGuiRenderer
         ImGuiState.currentContextPtr = context.ptr;
     }
 
+    DisplayScaling getDisplayScaling() {
+        return displayScaling;
+    }
+
     void checkInitialized() {
         if (context == null) {
             throw new IllegalStateException("Renderer is not initialized");
@@ -437,13 +459,16 @@ public abstract sealed class ImGuiRenderer
         rendering = true;
         try {
             newBackendFrame();
-            ImGui.getIO().setDisplaySize(w, h);
+            float displayScale = backend.getDisplayScale();
+            int uiWidth = DisplayScaling.uiSize(w, displayScale);
+            int uiHeight = DisplayScaling.uiSize(h, displayScale);
+            setDisplaySize(w, h, uiWidth, uiHeight);
             ImGui.newFrame();
 
             ImGuiState.hoveringScrollableWindow = false;
             try {
                 beginKeyboardFocusFrame();
-                screen.render(backend, w, h, bundleKeyResolver);
+                screen.render(backend, uiWidth, uiHeight, bundleKeyResolver);
                 // Committed before drawing, so a failure while drawing or updating text input keeps this frame's focus
                 keyboardFocus.endFrame();
             } catch (Throwable failure) {
@@ -456,6 +481,19 @@ public abstract sealed class ImGuiRenderer
         } finally {
             ImGuiState.keyboardFocus = null;
             rendering = false;
+        }
+    }
+
+    // Dear ImGui's display is the window in UI pixels, mapped onto the framebuffer pixels that the platform backend
+    // measured this frame
+    private void setDisplaySize(int w, int h, int uiWidth, int uiHeight) {
+        ImGuiIO io = ImGui.getIO();
+        io.setDisplayFramebufferScale(
+                DisplayScaling.framebufferScale(w, io.getDisplayFramebufferScaleX(), uiWidth),
+                DisplayScaling.framebufferScale(h, io.getDisplayFramebufferScaleY(), uiHeight));
+        io.setDisplaySize(uiWidth, uiHeight);
+        if (displayScaling.update(w, h, uiWidth, uiHeight)) {
+            io.addMousePosEvent(displayScaling.getUiMouseX(), displayScaling.getUiMouseY());
         }
     }
 
@@ -552,11 +590,13 @@ public abstract sealed class ImGuiRenderer
         return data;
     }
 
-    private void loadFonts(ImFontAtlas atlas) {
+    private void loadFonts(ImFontAtlas atlas, float displayScale) {
         for (ImGuiFont font : fonts) {
             ImFontConfig config = new ImFontConfig();
             ImFont imFont;
             try {
+                // Rasterized for the display scale, so that scaled text stays sharp; the metrics stay in UI pixels
+                config.setRasterizerDensity(displayScale);
                 imFont = atlas.addFontFromMemoryTTF(font.getData(), font.getSize(), config, font.getGlyphRanges());
             } finally {
                 config.destroy();

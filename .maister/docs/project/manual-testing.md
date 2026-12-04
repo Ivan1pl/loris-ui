@@ -212,6 +212,18 @@ On all six examples (also with `runAllExamples`, and the Vulkan one with `-Dlori
 
 The canvas wheel take-over was last verified with Dear ImGui 1.92.7 on all six examples (2026-11-19).
 
+## Display Scale
+
+What this covers: Dear ImGui's display size and framebuffer scale under a display scale, the mouse conversion of the SDL and GLFW variants and the fonts rasterized for the scale (see `architecture.md` › loris-ui-imgui).
+
+Add a temporary, uncommitted `display.setDisplayScale(1.5f);` right after the display is constructed in `runUi` of each LWJGL example (`imGuiJmeDisplay.setDisplayScale(1.5f);` right after the display is constructed in `LorisJme3Example.simpleInitApp()` for both jME examples), run all six examples (the Vulkan one with `-Dlorisui.example.gpuDebug=true` without validation errors), repeat with `0.75f` and revert the calls afterwards:
+
+1. The whole UI is drawn 1.5 (0.75) times as large and centered, and text is as sharp as at scale 1. At 1.5 the example's fixed 600 × 400 panel is wider than the 533 × 400 UI screen of the 800 × 600 window, so it overflows at the left and right edges.
+2. Hover, clicks, drags and the wheel act on what is under the cursor, also at the window edges: buttons, inputs, the combo box and its items, the tab buttons, the tab content's scrollbar, and the canvas, which paints the pixel under the cursor.
+3. A canvas or scrollbar drag that leaves the window and comes back keeps following the cursor; in the GLFW example also while the cursor is outside the window.
+4. After resizing the window, the UI still fills it and the cursor still hits its target without being moved.
+5. Typing into the text input, its caret and selecting text with the mouse work.
+
 ## Aggregated Javadoc Site
 
 The tabbed index page runs only in a browser:
@@ -243,6 +255,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 13. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
 14. Re-check the `NONE` layout assumptions: a window's own draw list is drawn before those of its child windows; sibling child windows are drawn and hit-tested in the order they were begun; a child begun with `AutoResizeX | AutoResizeY` takes the size of its content; then re-run the [panel `NONE` layout checks](#panel-none-layout).
 15. Re-check the text measuring assumptions of `TextMetrics`: `ImGui::CalcTextSize` sums each character's advance per line (`\n` ends a line, `\r` is skipped, a last line counts only with width or as the only line) and rounds the width up with `IM_TRUNC(x + 0.99999f)`; imgui-java passes strings as modified UTF-8, which Dear ImGui decodes to U+FFFD for a NUL and for each surrogate; with a renderer backend without `RendererHasTextures` the atlas preloads the glyph ranges, the tab, the fallback and the ellipsis glyphs and is locked during frames, so any other character is drawn with the fallback advance; the font size is the load size (no style or window font scale is set). Then compare `ImGuiFont.measureX` and `measureY` with `ImGui.calcTextSize` under the pushed font inside a frame, for multi-line, accented, CJK, emoji and tab text.
+16. Re-check the display scale assumptions: the SDL3 and GLFW platform backends set `DisplaySize` and `DisplayFramebufferScale` in every `newFrame`; the SDL3 backend takes mouse positions only from `SDL_EVENT_MOUSE_MOTION` events (its global-mouse fallback is not ported, and button and wheel positions are ignored); the GLFW backend takes them only from the cursor position callback, the position it restores on cursor enter and its own `glfwGetCursorPos` poll while the cursor is outside the focused window; every renderer backend (also the GLES3 and Vulkan ports) sizes the framebuffer as the truncated `DisplaySize * FramebufferScale` and scales clip rectangles by `FramebufferScale`; `ImFontConfig.RasterizerDensity` is honored without `RendererHasTextures` and leaves the glyph advances unchanged. Then re-run the [display scale checks](#display-scale).
 
 ## Not Covered by the Examples
 

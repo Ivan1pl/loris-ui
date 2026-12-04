@@ -6,6 +6,7 @@ import com.ivan1pl.lorisui.imgui.backend.ImGuiBackend;
 import imgui.ImGui;
 import imgui.gl3.ImGuiImplGl3;
 import imgui.glfw.ImGuiImplGlfw;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Renders LorisUI screens into a GLFW window with Dear ImGui and OpenGL, one frame at a time.
@@ -43,16 +44,12 @@ import imgui.glfw.ImGuiImplGlfw;
  * On macOS, the JVM may therefore need {@code -XstartOnFirstThread}.
  */
 public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
-    // GLFW's stable values, mirrored because lorisui.imgui does not require org.lwjgl.glfw
-    private static final int GLFW_KEY_TAB = 258;
-    private static final int GLFW_RELEASE = 0;
-    private static final int GLFW_MOD_SHIFT = 1;
-    private static final int GLFW_MOD_CONTROL = 2;
-    private static final int GLFW_MOD_ALT = 4;
-    private static final int GLFW_MOD_SUPER = 8;
-
+    private final double[] cursorX = new double[1];
+    private final double[] cursorY = new double[1];
     private ImGuiImplGlfw implGlfw;
     private ImGuiImplGl3 implGl3;
+    // Mirrors whether Dear ImGui's GLFW backend sees the cursor in the window; both start with it outside
+    private boolean cursorInWindow;
 
     /**
      * Creates a renderer that draws with the given backend into the given GLFW window. Nothing is drawn and no Dear
@@ -93,7 +90,17 @@ public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
     public void processGlfwCursorEnter(boolean entered) {
         checkInitialized();
         makeContextCurrent();
+        DisplayScaling scaling = getDisplayScaling();
+        cursorInWindow = entered;
+        if (!entered) {
+            scaling.forgetMouse();
+        }
         implGlfw.cursorEnterCallback(getWindowHandle(), entered);
+        // On entering, Dear ImGui's backend passes its last position again, which is in window coordinates when it
+        // polled the cursor outside the window; the polled position is passed again in UI pixels
+        if (entered && scaling.isScaled() && scaling.isMouseKnown()) {
+            ImGui.getIO().addMousePosEvent(scaling.getUiMouseX(), scaling.getUiMouseY());
+        }
     }
 
     /**
@@ -106,7 +113,9 @@ public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
     public void processGlfwCursorPos(double x, double y) {
         checkInitialized();
         makeContextCurrent();
-        implGlfw.cursorPosCallback(getWindowHandle(), x, y);
+        DisplayScaling scaling = getDisplayScaling();
+        scaling.trackMouse((float) x, (float) y);
+        implGlfw.cursorPosCallback(getWindowHandle(), scaling.toUiX((float) x), scaling.toUiY((float) y));
     }
 
     /**
@@ -199,11 +208,11 @@ public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
     }
 
     private static TabKeyFilter.Result classifyTab(int key, int action, int mods) {
-        return TabKeyFilter.classify(key == GLFW_KEY_TAB, action != GLFW_RELEASE,
-                (mods & GLFW_MOD_SHIFT) != 0,
-                (mods & GLFW_MOD_CONTROL) != 0,
-                (mods & GLFW_MOD_ALT) != 0,
-                (mods & GLFW_MOD_SUPER) != 0);
+        return TabKeyFilter.classify(key == GLFW.GLFW_KEY_TAB, action != GLFW.GLFW_RELEASE,
+                (mods & GLFW.GLFW_MOD_SHIFT) != 0,
+                (mods & GLFW.GLFW_MOD_CONTROL) != 0,
+                (mods & GLFW.GLFW_MOD_ALT) != 0,
+                (mods & GLFW.GLFW_MOD_SUPER) != 0);
     }
 
     @Override
@@ -225,6 +234,17 @@ public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
     void newBackendFrame() {
         implGl3.newFrame();
         implGlfw.newFrame();
+        // While the cursor is outside the window and the window has the focus, Dear ImGui's backend polls the cursor
+        // itself and passes its position in window coordinates; the position is passed again in UI pixels
+        DisplayScaling scaling = getDisplayScaling();
+        if (!cursorInWindow && scaling.isScaled()
+                && GLFW.glfwGetWindowAttrib(getWindowHandle(), GLFW.GLFW_FOCUSED) != 0) {
+            GLFW.glfwGetCursorPos(getWindowHandle(), cursorX, cursorY);
+            float x = (float) cursorX[0];
+            float y = (float) cursorY[0];
+            scaling.trackMouse(x, y);
+            ImGui.getIO().addMousePosEvent(scaling.toUiX(x), scaling.toUiY(y));
+        }
     }
 
     @Override
@@ -245,5 +265,6 @@ public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
     void clearBackends() {
         implGl3 = null;
         implGlfw = null;
+        cursorInWindow = false;
     }
 }

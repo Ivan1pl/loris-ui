@@ -179,6 +179,13 @@ class ImGuiSdlGl3RendererTest {
     }
 
     @Test
+    void shouldPassDisplayScaleToBackendBeforeInitialize() {
+        renderer.setDisplayScale(1.5f);
+
+        Assertions.assertEquals(1.5f, backend.getDisplayScale());
+    }
+
+    @Test
     void shouldWithholdEveryTabEventFromDearImGuiWhateverTheNavigationSwitch() {
         for (boolean enabled : new boolean[] { true, false }) {
             renderer.setKeyboardNavigationEnabled(enabled);

@@ -69,10 +69,10 @@
  * custom {@link com.ivan1pl.lorisui.imgui.renderer.Renderer Renderer}, must add imgui-java to its own build and, on
  * the module path, {@code requires imgui.binding}. On JDK 25, imgui-java and LWJGL load native code, so run the
  * application with {@code --enable-native-access} ({@code ALL-UNNAMED} on the class path, the names of those modules
- * on the module path) to avoid restricted-method warnings. The module also requires LWJGL's SDL3 binding
- * ({@code org.lwjgl.sdl}), which imgui-java supplies, so on the module path it must be present at runtime for every
- * host, even one that never uses SDL, such as a GLFW host. The module reads {@code lorisui.api} transitively, so the
- * API types are available to every module that requires this one.
+ * on the module path) to avoid restricted-method warnings. The module also requires LWJGL's SDL3 and GLFW bindings
+ * ({@code org.lwjgl.sdl} and {@code org.lwjgl.glfw}), which imgui-java supplies, so on the module path both must be
+ * present at runtime for every host, even one that uses only one of them or neither. The module reads
+ * {@code lorisui.api} transitively, so the API types are available to every module that requires this one.
  *
  * <p><b>Ported renderer modules.</b> The OpenGL ES 3 and Vulkan variants draw with Java ports of Dear ImGui's renderer
  * backends, which live in two internal modules, {@code lorisui.imgui.gles3} and {@code lorisui.imgui.vulkan} (the
@@ -108,6 +108,7 @@ module lorisui.imgui {
     requires imgui.lwjgl3;
     requires lorisui.imgui.gles3;
     requires lorisui.imgui.vulkan;
+    requires org.lwjgl.glfw;
     requires org.lwjgl.opengl;
     requires static org.lwjgl.opengles;
     requires org.lwjgl.sdl;

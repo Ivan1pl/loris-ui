@@ -12,6 +12,7 @@ dependencies {
     implementation project(':loris-ui-imgui-vulkan')
     implementation "org.lwjgl:lwjgl-stb:${rootProject.ext.lwjglVersion}"
     compileOnly "io.github.spair:imgui-java-app:${rootProject.ext.imguiVersion}"
+    compileOnly "org.lwjgl:lwjgl-glfw:${rootProject.ext.lwjglVersion}"
     compileOnly "org.lwjgl:lwjgl-opengles:${rootProject.ext.lwjglVersion}"
     compileOnly "org.lwjgl:lwjgl-sdl:${rootProject.ext.lwjglVersion}"
     compileOnly "org.lwjgl:lwjgl-vulkan:${rootProject.ext.lwjglVersion}"

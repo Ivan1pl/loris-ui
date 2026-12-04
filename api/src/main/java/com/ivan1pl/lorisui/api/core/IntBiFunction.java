@@ -10,8 +10,8 @@ public interface IntBiFunction<ResultType> {
     /**
      * Applies this function to the given screen size.
      *
-     * @param width  the screen width in logical window coordinates
-     * @param height the screen height in logical window coordinates
+     * @param width  the screen width in UI pixels
+     * @param height the screen height in UI pixels
      * @return the function result
      */
     ResultType apply(int width, int height);

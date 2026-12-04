@@ -6,7 +6,8 @@ import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import java.util.List;
 
 /**
- * Draws LorisUI components with a concrete UI toolkit and holds the keyboard-navigation settings of the UI it draws.
+ * Draws LorisUI components with a concrete UI toolkit and holds the display scale and the keyboard-navigation settings
+ * of the UI it draws.
  * <p>
  * A backend is the port between the toolkit-agnostic component model and a rendering toolkit. Screens pass their
  * component tree to it through {@link com.ivan1pl.lorisui.api.screen.LorisScreen#render}, and host integrations
@@ -30,25 +31,46 @@ import java.util.List;
  * Buttons, inputs and combo boxes are {@link com.ivan1pl.lorisui.api.component.Focusable}: an application reads
  * whether one has the focus and requests the focus for it, also while keyboard navigation is disabled.
  * <p>
- * The navigation settings can be changed at any time on the host's UI thread and take effect from the next key event
- * or frame.
+ * The display scale and the navigation settings can be changed at any time on the host's UI thread and take effect
+ * from the next key event or frame.
  */
 public interface Backend {
     /**
      * Draws the given top-level components. Called on the host's UI thread each time the host renders, with the
-     * screen size in logical window coordinates and the list most recently returned by
-     * {@link com.ivan1pl.lorisui.api.screen.LorisScreen#layout() LorisScreen.layout()} (an empty list before the
-     * first layout completes). Backends must not modify the list.
+     * screen size in UI pixels (see the {@code com.ivan1pl.lorisui.api.component} package documentation) and the list
+     * most recently returned by {@link com.ivan1pl.lorisui.api.screen.LorisScreen#layout() LorisScreen.layout()} (an
+     * empty list before the first layout completes). Backends must not modify the list.
      *
      * <p>Top-level panels that overlap are drawn in list order: a panel covers the panels before it in the list
      * and takes the pointer input where they overlap. Clicking a panel does not bring it to the front.
      *
-     * @param w                 screen width in logical window coordinates
-     * @param h                 screen height in logical window coordinates
+     * @param w                 screen width in UI pixels
+     * @param h                 screen height in UI pixels
      * @param components        top-level components to draw, in order; must not be null
      * @param bundleKeyResolver resolver for localized text; must not be null
      */
     void render(int w, int h, List<Component> components, BundleKeyResolver bundleKeyResolver);
+
+    /**
+     * Returns the display scale, the number of logical window pixels that one UI pixel spans. The default is 1.
+     *
+     * @return the display scale, from 0.25 to 4
+     */
+    float getDisplayScale();
+
+    /**
+     * Sets the display scale, the number of logical window pixels that one UI pixel spans, so that the whole UI is
+     * drawn larger, with a scale above 1, or smaller, with a scale below 1. The screen size that screens receive is the
+     * window size divided by the display scale, rounded to whole UI pixels, so screens that size their panels from the
+     * screen size still fill the window. Mouse input follows the scaled UI. The units are described in the
+     * {@code com.ivan1pl.lorisui.api.component} package documentation.
+     *
+     * <p>Can be called at any time on the host's UI thread; the new scale takes effect from the next frame.
+     *
+     * @param scale display scale, from 0.25 to 4
+     * @throws IllegalArgumentException if {@code scale} is below 0.25, above 4 or not a number
+     */
+    void setDisplayScale(float scale);
 
     /**
      * Returns the key that activates the keyboard-focused element. The default is {@link ActivationKey#ENTER}.

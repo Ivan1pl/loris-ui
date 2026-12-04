@@ -190,6 +190,33 @@ class ImGuiBackendTest {
         Assertions.assertEquals(ActivationKey.SPACE, backend.getActivationKey());
     }
 
+    @Test
+    void shouldDefaultToDisplayScaleOfOne() {
+        Assertions.assertEquals(1f, backend.getDisplayScale());
+    }
+
+    @Test
+    void shouldStoreDisplayScaleWithinBounds() {
+        for (float scale : new float[] { 0.25f, 1.5f, 4f }) {
+            backend.setDisplayScale(scale);
+
+            Assertions.assertEquals(scale, backend.getDisplayScale());
+        }
+    }
+
+    @Test
+    void shouldRejectDisplayScaleOutsideBoundsKeepingCurrentScale() {
+        backend.setDisplayScale(2f);
+
+        for (float scale : new float[] { 0.24f, 4.01f, 0f, -1f, Float.NaN, Float.POSITIVE_INFINITY }) {
+            IllegalArgumentException thrown = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> backend.setDisplayScale(scale));
+
+            Assertions.assertEquals("Display scale must be from 0.25 to 4.0: " + scale, thrown.getMessage());
+            Assertions.assertEquals(2f, backend.getDisplayScale());
+        }
+    }
+
     private static final class Gauge implements Component {}
 
     private static final class GaugeStyle implements Style {}

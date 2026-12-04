@@ -144,6 +144,24 @@ class ImGuiLwjglSdlGl3DisplayTest {
     }
 
     @Test
+    void shouldAcceptDisplayScaleBeforeInitializeAndAfterClose() {
+        display.setDisplayScale(2f);
+
+        display.close();
+
+        Assertions.assertDoesNotThrow(() -> display.setDisplayScale(1f));
+        Assertions.assertEquals(List.of(), events);
+    }
+
+    @Test
+    void shouldRejectDisplayScaleOutsideBounds() {
+        IllegalArgumentException thrown = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> display.setDisplayScale(8f));
+
+        Assertions.assertEquals("Display scale must be from 0.25 to 4.0: 8.0", thrown.getMessage());
+    }
+
+    @Test
     void shouldRejectNullActivationKey() {
         NullPointerException thrown = Assertions.assertThrows(NullPointerException.class,
                 () -> display.setActivationKey(null));

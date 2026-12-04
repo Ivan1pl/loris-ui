@@ -241,6 +241,22 @@ abstract class ImGuiLwjglDisplayBase<RendererType extends ImGuiRenderer> {
     }
 
     /**
+     * Sets the display scale, the number of logical window pixels that one UI pixel spans, so that the whole UI is
+     * drawn larger or smaller, as described for {@link com.ivan1pl.lorisui.imgui.backend.ImGuiBackend#setDisplayScale}.
+     * The default is 1. The display's {@code render} method still takes the window size in logical window
+     * coordinates.
+     * <p>
+     * May be called in any state of the display, including before it is initialized and after its {@code close()},
+     * on the display's thread. The new scale takes effect from the next frame.
+     *
+     * @param scale display scale, from 0.25 to 4
+     * @throws IllegalArgumentException if {@code scale} is below 0.25, above 4 or not a number
+     */
+    public void setDisplayScale(float scale) {
+        backend.setDisplayScale(scale);
+    }
+
+    /**
      * Sets the key that activates the keyboard-focused element: it presses a focused button, opens a focused combo box
      * and selects a focused combo box item, as described for
      * {@link com.ivan1pl.lorisui.api.backend.Backend#setActivationKey}. The default is {@link ActivationKey#ENTER}.

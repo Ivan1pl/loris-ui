@@ -14,11 +14,14 @@
  * screen size. Functions are evaluated each time the component is drawn, so a component tree built once can follow
  * changing game state.
  *
- * <p>Sizes and positions are in logical window pixels: the window coordinates the host passes as the screen size.
+ * <p>Sizes and positions, including the screen size, are in UI pixels. One UI pixel spans as many logical window
+ * pixels, the units of the window coordinates the host measures the window in, as the backend's display scale
+ * ({@link com.ivan1pl.lorisui.api.backend.Backend#setDisplayScale(float)}), so at the default display scale of 1 the
+ * two are the same. The screen size is the window size divided by the display scale, rounded to whole UI pixels.
  * Where the windowing system measures windows in points, as on macOS and Wayland, a logical window pixel spans as
  * many physical pixels as the display's scale factor; elsewhere it is one physical pixel. Texture and image-file
  * dimensions stay in image pixels; the drawn size of an
- * {@link com.ivan1pl.lorisui.api.component.Image} is in logical window pixels. Panel size functions
+ * {@link com.ivan1pl.lorisui.api.component.Image} is in UI pixels. Panel size functions
  * ({@link java.util.function.IntBinaryOperator}) and panel content functions
  * ({@link com.ivan1pl.lorisui.api.core.IntBiFunction}) receive the screen width and height, also for panels nested
  * in other panels, and so do the position functions of top-level panels and popups (a nested panel is placed by

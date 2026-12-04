@@ -561,6 +561,22 @@ public class ImGuiJmeDisplay implements SceneProcessor {
     }
 
     /**
+     * Sets the display scale, the number of logical window pixels that one UI pixel spans, so that the whole UI is
+     * drawn larger or smaller, as described for {@link com.ivan1pl.lorisui.imgui.backend.ImGuiBackend#setDisplayScale}.
+     * The default is 1.
+     * <p>
+     * May be called in any state of the display, attached or not, also after its initialization failed, on the jME
+     * application thread. The new scale takes effect from the next frame and stays in effect when the display is
+     * attached again.
+     *
+     * @param scale display scale, from 0.25 to 4
+     * @throws IllegalArgumentException if {@code scale} is below 0.25, above 4 or not a number
+     */
+    public void setDisplayScale(float scale) {
+        backend.setDisplayScale(scale);
+    }
+
+    /**
      * Sets the key that activates the keyboard-focused element: it presses a focused button, opens a focused combo box
      * and selects a focused combo box item, as described for
      * {@link com.ivan1pl.lorisui.api.backend.Backend#setActivationKey}. The default is {@link ActivationKey#ENTER}.

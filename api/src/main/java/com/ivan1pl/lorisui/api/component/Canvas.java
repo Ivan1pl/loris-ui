@@ -10,7 +10,7 @@ import java.util.function.Supplier;
  * coordinates.
  *
  * <p>A canvas has two sizes, both fixed when it is built. Its display size ({@link Builder#size(int, int)}) is the
- * area it takes on screen, in logical window pixels. Its resolution ({@link Builder#resolution(int, int)}, the
+ * area it takes on screen, in UI pixels. Its resolution ({@link Builder#resolution(int, int)}, the
  * display size by default) is the size of its image, in image pixels. Every pixel starts fully transparent
  * ({@code 0x00000000}); an optional {@linkplain #getBackgroundColor() background color} fills the whole display area
  * behind the image and shows through transparent pixels.
@@ -85,7 +85,7 @@ public class Canvas implements Component {
     /**
      * Returns the display width of the canvas.
      *
-     * @return the width in logical window pixels
+     * @return the width in UI pixels
      */
     public int getWidth() {
         return width;
@@ -94,7 +94,7 @@ public class Canvas implements Component {
     /**
      * Returns the display height of the canvas.
      *
-     * @return the height in logical window pixels
+     * @return the height in UI pixels
      */
     public int getHeight() {
         return height;
@@ -541,8 +541,8 @@ public class Canvas implements Component {
         /**
          * Sets the display size of the canvas. Required.
          *
-         * @param width  the width in logical window pixels; must be positive
-         * @param height the height in logical window pixels; must be positive
+         * @param width  the width in UI pixels; must be positive
+         * @param height the height in UI pixels; must be positive
          * @return this builder
          * @throws IllegalArgumentException if {@code width} or {@code height} is not positive; the width is checked
          *                                  first

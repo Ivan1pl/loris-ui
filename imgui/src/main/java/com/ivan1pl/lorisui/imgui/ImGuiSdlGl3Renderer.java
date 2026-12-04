@@ -73,7 +73,7 @@ public final class ImGuiSdlGl3Renderer extends ImGuiRenderer {
         checkInitialized();
         makeContextCurrent();
         if (!SdlKeyEvents.divertTab(this, eventPtr)) {
-            implSdl3.processEvent(eventPtr);
+            SdlMouseEvents.forward(this, implSdl3, eventPtr);
         }
     }
 

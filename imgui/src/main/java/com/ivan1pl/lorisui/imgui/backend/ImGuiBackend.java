@@ -80,6 +80,8 @@ import java.util.Set;
  */
 public abstract class ImGuiBackend implements Backend, RendererProvider {
     private static final Object NO_COLOR_KEY = new Object();
+    private static final float MIN_DISPLAY_SCALE = 0.25f;
+    private static final float MAX_DISPLAY_SCALE = 4f;
 
     private final Map<Class<? extends Component>, Renderer<?>> renderers;
     private final Map<Class<? extends Style>, StyleApplier<?>> styleAppliers;
@@ -91,6 +93,7 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
     // Reused for every canvas upload: grown to the largest one, never shrunk, dropped by unloadTextures().
     private ByteBuffer canvasPixels;
     private boolean drawing;
+    private float displayScale = 1f;
     private ActivationKey activationKey = ActivationKey.ENTER;
     private boolean keyboardNavigationEnabled = true;
 
@@ -235,8 +238,8 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
      * canvases that were not drawn since the previous outermost call, as described in the class documentation. Each
      * frame should draw the UI with one outermost call. A nested call releases nothing.
      *
-     * @param w                 screen width in logical window coordinates
-     * @param h                 screen height in logical window coordinates
+     * @param w                 screen width in UI pixels
+     * @param h                 screen height in UI pixels
      * @param components        components to draw; must not be null and is not modified
      * @param bundleKeyResolver resolver for localized text; must not be null
      * @throws IllegalStateException if there is no renderer or style applier for a component or style being drawn
@@ -256,6 +259,37 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
         } finally {
             drawing = wasDrawing;
         }
+    }
+
+    /**
+     * Returns the display scale, the number of logical window pixels that one UI pixel spans. The default is 1.
+     *
+     * @return the display scale, from 0.25 to 4
+     */
+    @Override
+    public final float getDisplayScale() {
+        return displayScale;
+    }
+
+    /**
+     * Sets the display scale, as described for {@link Backend#setDisplayScale}. The renderer that draws with this
+     * backend sizes Dear ImGui's display in UI pixels and passes mouse positions to Dear ImGui in UI pixels. It
+     * rasterizes the fonts for the display scale set when it is initialized, so that text stays sharp; after a later
+     * change, text is drawn scaled from that rasterization, and so less sharp, until the renderer is initialized
+     * again.
+     *
+     * <p>Can be called at any time on the host's UI thread; the new scale takes effect from the next frame.
+     *
+     * @param scale display scale, from 0.25 to 4
+     * @throws IllegalArgumentException if {@code scale} is below 0.25, above 4 or not a number
+     */
+    @Override
+    public final void setDisplayScale(float scale) {
+        if (!(scale >= MIN_DISPLAY_SCALE && scale <= MAX_DISPLAY_SCALE)) {
+            throw new IllegalArgumentException("Display scale must be from " + MIN_DISPLAY_SCALE + " to "
+                    + MAX_DISPLAY_SCALE + ": " + scale);
+        }
+        displayScale = scale;
     }
 
     /**

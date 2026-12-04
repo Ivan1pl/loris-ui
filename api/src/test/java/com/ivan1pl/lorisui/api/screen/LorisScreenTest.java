@@ -219,10 +219,21 @@ class LorisScreenTest {
         private final List<List<Component>> rendered = Collections.synchronizedList(new ArrayList<>());
         private ActivationKey activationKey = ActivationKey.ENTER;
         private boolean keyboardNavigationEnabled = true;
+        private float displayScale = 1f;
 
         @Override
         public void render(int w, int h, List<Component> components, BundleKeyResolver bundleKeyResolver) {
             rendered.add(components);
+        }
+
+        @Override
+        public float getDisplayScale() {
+            return displayScale;
+        }
+
+        @Override
+        public void setDisplayScale(float scale) {
+            displayScale = scale;
         }
 
         @Override
