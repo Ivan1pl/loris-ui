@@ -70,8 +70,9 @@ import com.ivan1pl.lorisui.imgui.backend.ImGuiSdlGpuBackend;
  * Tab and Shift+Tab move the keyboard focus through the UI's enabled buttons, text and number inputs and combo
  * boxes, and the activation key and Escape act on the focused element, as described for
  * {@link com.ivan1pl.lorisui.api.backend.Backend}. Tab never reaches Dear ImGui's own keyboard navigation, so Ctrl+Tab
- * never moves or highlights panels. Choose the activation key with {@link #setActivationKey}, and turn the navigation
- * keys off with {@link #setKeyboardNavigationEnabled}; the focus reported and requested through
+ * never moves or highlights panels. Choose the activation key with {@link #setActivationKey}, turn the navigation
+ * keys off with {@link #setKeyboardNavigationEnabled}, and forward the navigation keys that the game does not use with
+ * {@link #performNavigationAction}; the focus reported and requested through
  * {@link com.ivan1pl.lorisui.api.component.Focusable} keeps working either way. {@link #processEvent(long)} lists
  * the key events that the UI consumes.
  *

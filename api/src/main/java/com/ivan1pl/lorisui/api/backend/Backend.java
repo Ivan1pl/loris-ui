@@ -26,7 +26,8 @@ import java.util.List;
  * TextInput.Builder.submitAction} and
  * {@link com.ivan1pl.lorisui.api.component.NumberInput.Builder#submitAction(Runnable)
  * NumberInput.Builder.submitAction}; it is not a navigation key, and it works while keyboard navigation is disabled
- * and whatever the activation key is.
+ * and whatever the activation key is. An application can also perform these navigation actions without their keys,
+ * with {@link #performNavigationAction}.
  * <p>
  * Buttons, inputs and combo boxes are {@link com.ivan1pl.lorisui.api.component.Focusable}: an application reads
  * whether one has the focus and requests the focus for it, also while keyboard navigation is disabled.
@@ -108,11 +109,16 @@ public interface Backend {
      * expanded, the UI captures every key, not only the navigation keys, so hosts keep those key events from the game.
      * On screens where Tab or other keys belong to the game, such as a gameplay HUD with buttons, disable keyboard
      * navigation, so that a stray Tab does not focus a button and take the game's keys until Escape or a click clears
-     * the focus.
+     * the focus, and forward the navigation keys that the game does not use with {@link #performNavigationAction}.
      *
      * <p>Disabling it turns off the navigation keys: Tab, Shift+Tab, the activation key, Escape and the Up and Down
-     * arrow keys have no navigation meaning, and the capture that comes from keyboard navigation ends at once, so the
-     * UI captures keys only while a text or number input is being edited. The focus itself keeps working:
+     * arrow keys have no navigation meaning, and the capture that comes from keyboard navigation ends at once, so an
+     * element that has the keyboard focus no longer makes the UI capture keys. The UI still captures keys at other
+     * times, for example while a text or number input is being edited, and hosts then keep every key event from the
+     * game. During that time, Tab and Shift+Tab still move the focus as they do with keyboard navigation enabled,
+     * because the game does not receive them, so every Tab press either moves the focus or reaches the game.
+     *
+     * <p>The focus itself keeps working while keyboard navigation is disabled:
      * {@link com.ivan1pl.lorisui.api.component.Focusable#isFocused()} still reports it, focus requests are still
      * granted, and an element that has the focus keeps it, with its focus look, until the user, the application or the
      * host moves or clears it, for example with a click, a granted focus request, a popup opening over it or closing
@@ -125,4 +131,41 @@ public interface Backend {
      * @param enabled {@code true} to enable keyboard navigation, {@code false} to disable it
      */
     void setKeyboardNavigationEnabled(boolean enabled);
+
+    /**
+     * Performs a keyboard navigation action as if its key were pressed, from the next frame, whether keyboard
+     * navigation is enabled or not. It is meant for applications that disable keyboard navigation because their game
+     * uses some of the navigation keys, and forward the keys that the game does not use as actions.
+     *
+     * <p>All actions performed before a frame apply together in that frame. The focus moves of
+     * {@link NavigationAction#FOCUS_NEXT} and {@link NavigationAction#FOCUS_PREVIOUS} add up, and so do those of
+     * {@link NavigationAction#UP} and {@link NavigationAction#DOWN}. {@link NavigationAction#ACTIVATE} and
+     * {@link NavigationAction#CANCEL} act once however often they were performed, and {@code CANCEL} wins over
+     * {@code ACTIVATE}. The focus moves apply first, unless a focus request is granted in the same frame, which wins
+     * over them; then {@code UP} and {@code DOWN}; then {@code CANCEL} or {@code ACTIVATE}. While keyboard navigation
+     * is enabled, actions combine with the navigation keys pressed for the same frame, so a key that the UI handles
+     * itself and that the application also forwards acts twice.
+     *
+     * <p>An action has no effect before the UI's first frame. {@code ACTIVATE} has no effect while no element has the
+     * keyboard focus, and {@code UP} and {@code DOWN} have none while no combo box is expanded. {@code ACTIVATE}
+     * ignores the {@linkplain #getActivationKey() activation key} setting and the modifier keys, and does nothing on a
+     * text or number input.
+     *
+     * <p>{@code CANCEL} on a text or number input that is being edited ends the editing and discards the text entered,
+     * so the input shows its current value, also one that the application set while the input was being edited.
+     *
+     * <p>While keyboard navigation is disabled, the keyboard focus that actions give does not make the UI capture keys,
+     * except while a text or number input is being edited. While a text or number input is being edited, the game
+     * receives no keys to forward and needs none: Tab and Shift+Tab move the focus, as described for
+     * {@link #setKeyboardNavigationEnabled}, and the input handles Enter, which submits it, Escape, which ends the
+     * editing and discards the text entered, and the arrow keys itself. An expanded combo box leaves the arrow keys to
+     * the game, which decides when to forward {@code UP} and {@code DOWN}, for example while the combo box
+     * {@linkplain com.ivan1pl.lorisui.api.component.Focusable#isFocused() has the focus}.
+     *
+     * <p>Can be called at any time on the host's UI thread.
+     *
+     * @param action navigation action to perform; must not be null
+     * @throws NullPointerException if {@code action} is null
+     */
+    void performNavigationAction(NavigationAction action);
 }

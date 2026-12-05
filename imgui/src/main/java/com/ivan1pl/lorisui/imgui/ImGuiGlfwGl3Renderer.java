@@ -151,7 +151,7 @@ public final class ImGuiGlfwGl3Renderer extends ImGuiRenderer {
      * <p>Tab key events never reach Dear ImGui, whatever their modifiers, so Dear ImGui's Ctrl+Tab window switching is
      * disabled. While {@linkplain #setKeyboardNavigationEnabled(boolean) keyboard navigation} is enabled, a Tab press
      * or repeat without Ctrl, Alt or Super moves LorisUI keyboard focus to the next element, or with Shift to the
-     * previous one.
+     * previous one; while it is disabled, it does so only while {@link #wantsKeyboardInput()} returns {@code true}.
      *
      * @param key      GLFW key ({@code GLFW_KEY_*}), or {@code GLFW_KEY_UNKNOWN}
      * @param scancode platform-specific scancode of the key

@@ -2,6 +2,7 @@ package com.ivan1pl.lorisui.imgui.backend;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
 import com.ivan1pl.lorisui.api.backend.Backend;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.component.*;
 import com.ivan1pl.lorisui.api.component.style.*;
 import com.ivan1pl.lorisui.api.core.Color;
@@ -9,6 +10,8 @@ import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.api.screen.DeferredRelease;
 import com.ivan1pl.lorisui.imgui.backend.impl.RgbaPixels;
 import com.ivan1pl.lorisui.imgui.backend.impl.TextureTiling;
+import com.ivan1pl.lorisui.imgui.impl.BackendAccess;
+import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.impl.*;
@@ -90,12 +93,19 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
     private final Map<String, Map<Object, Map<Object, Map<Object, TextureData>>>> textures = new HashMap<>();
     private final Map<Canvas, CanvasTexture> canvasTextures = new IdentityHashMap<>();
     private final Set<Canvas> drawnCanvases = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final PendingNavigationActions pendingNavigationActions = new PendingNavigationActions();
     // Reused for every canvas upload: grown to the largest one, never shrunk, dropped by unloadTextures().
     private ByteBuffer canvasPixels;
     private boolean drawing;
     private float displayScale = 1f;
     private ActivationKey activationKey = ActivationKey.ENTER;
     private boolean keyboardNavigationEnabled = true;
+
+    static {
+        // The lookup takes a backend instance, and creating any instance initializes this class first, so no caller
+        // has to force the initialization
+        BackendAccess.register(backend -> backend.pendingNavigationActions);
+    }
 
     /**
      * Creates a backend with the built-in renderers and style appliers for all components and styles in
@@ -339,6 +349,23 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
     @Override
     public final void setKeyboardNavigationEnabled(boolean enabled) {
         keyboardNavigationEnabled = enabled;
+    }
+
+    /**
+     * Performs a keyboard navigation action as if its key were pressed, as described for
+     * {@link Backend#performNavigationAction}. The action never reaches Dear ImGui: {@link NavigationAction#ACTIVATE}
+     * does not submit an input, and {@link NavigationAction#CANCEL} is not Dear ImGui's Escape revert. The action is
+     * consumed by the next frame, and actions not yet consumed are dropped when the renderer is disposed.
+     *
+     * <p>Can be called at any time on the host's UI thread.
+     *
+     * @param action navigation action to perform; must not be null
+     * @throws NullPointerException if {@code action} is null
+     */
+    @Override
+    public final void performNavigationAction(NavigationAction action) {
+        Objects.requireNonNull(action, "action");
+        pendingNavigationActions.record(action);
     }
 
     @Override

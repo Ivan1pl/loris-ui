@@ -1,6 +1,7 @@
 package com.ivan1pl.lorisui.lwjgl;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.component.Component;
 import com.ivan1pl.lorisui.api.component.Text;
 import com.ivan1pl.lorisui.api.component.style.Style;
@@ -141,6 +142,24 @@ class ImGuiLwjglSdlGl3DisplayTest {
         Assertions.assertDoesNotThrow(() -> display.setActivationKey(ActivationKey.ENTER));
         Assertions.assertDoesNotThrow(() -> display.setKeyboardNavigationEnabled(true));
         Assertions.assertEquals(List.of(), events);
+    }
+
+    @Test
+    void shouldAcceptNavigationActionsBeforeInitializeAndAfterClose() {
+        display.performNavigationAction(NavigationAction.FOCUS_NEXT);
+
+        display.close();
+
+        Assertions.assertDoesNotThrow(() -> display.performNavigationAction(NavigationAction.CANCEL));
+        Assertions.assertEquals(List.of(), events);
+    }
+
+    @Test
+    void shouldRejectNullNavigationAction() {
+        NullPointerException thrown = Assertions.assertThrows(NullPointerException.class,
+                () -> display.performNavigationAction(null));
+
+        Assertions.assertEquals("action", thrown.getMessage());
     }
 
     @Test

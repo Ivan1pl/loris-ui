@@ -25,7 +25,8 @@ import java.util.Set;
 // A frame that reports a mouse click grants no request, so the click wins completely.
 // An input is released when the anchor leaves it, derived once from the committed anchor after the Tab moves and the
 // requests, so a request undoing a same-frame Tab move releases nothing and a Tab or a request releases alike.
-// The focus is tracked and written back whether keyboard navigation is enabled or not; the switch only gates the keys.
+// The focus is tracked and written back whether keyboard navigation is enabled or not; the switch only gates the real
+// keys and the queued moves, never the navigation actions forwarded through PendingNavigationActions.
 // The focus actions run last in endFrame, once the frame is committed, every change is written and the requests are
 // settled, so a throwing action affects neither the frame's state nor the other components' isFocused().
 public final class KeyboardFocus {
@@ -38,6 +39,9 @@ public final class KeyboardFocus {
     public static final int TAKE_INPUT_FOCUS = 1 << 4;
     // Delivered to an input the committed anchor leaves, active or still pending; it deactivates itself if active
     public static final int RELEASE_INPUT = 1 << 5;
+    // Always delivered together with RELEASE_INPUT, when a forwarded cancel releases the input: the input discards its
+    // edit instead of keeping it
+    public static final int CANCEL_INPUT = 1 << 6;
 
     private static final int ROOT_SCOPE = -1;
 
@@ -76,6 +80,7 @@ public final class KeyboardFocus {
     private boolean inputArrived;
     private boolean releasePending;
     private int releaseId;
+    private boolean releaseCancelsEdit;
     private boolean activeInputReported;
     private int activeInputId;
     private boolean activationPending;
@@ -96,25 +101,34 @@ public final class KeyboardFocus {
     }
 
     // The frame runs whether keyboard navigation is enabled or not; while it is disabled, the queued moves are dropped
-    // and LorisUI's keys are ignored, but clicks, scopes and the registration results work as usual
+    // and LorisUI's keys are ignored, but the forwarded actions, clicks, scopes and the registration results work as
+    // usual
     public void beginFrame(long frameStart, boolean navigationEnabled, boolean activationPressed,
-                           boolean escapePressed, boolean upPressed, boolean downPressed, boolean mouseClicked) {
+                           boolean escapePressed, boolean upPressed, boolean downPressed, boolean mouseClicked,
+                           PendingNavigationActions pendingActions) {
+        // The forwarded actions are consumed before anything else, so a frame that fails later never applies them twice
+        int forwardedMoves = pendingActions.getMoveCount();
+        int forwardedArrows = pendingActions.getArrowCount();
+        boolean forwardedActivate = pendingActions.isActivate();
+        boolean forwardedCancel = pendingActions.isCancel();
+        pendingActions.clear();
+
         restoreCommittedState();
         this.frameStart = frameStart;
         this.mouseClicked = mouseClicked;
 
-        int moves = queuedMoves;
+        int moves = (navigationEnabled ? queuedMoves : 0) + forwardedMoves;
         queuedMoves = 0;
-        if (navigationEnabled && moves != 0) {
+        if (moves != 0) {
             applyMoves(moves);
         }
 
         applyRequests();
         scheduleRelease();
 
-        if (navigationEnabled) {
-            applyKeys(activationPressed, escapePressed, upPressed, downPressed);
-        }
+        int realArrows = navigationEnabled ? (downPressed ? 1 : 0) - (upPressed ? 1 : 0) : 0;
+        applyKeys((navigationEnabled && activationPressed) || forwardedActivate, navigationEnabled && escapePressed,
+                forwardedCancel, realArrows + forwardedArrows);
     }
 
     public void pushPopupScope() {
@@ -250,6 +264,7 @@ public final class KeyboardFocus {
         inputArrived = false;
         releasePending = false;
         releaseId = 0;
+        releaseCancelsEdit = false;
         activeInputReported = false;
         activeInputId = 0;
         activationPending = false;
@@ -328,15 +343,16 @@ public final class KeyboardFocus {
         settlements.clear();
     }
 
-    // Up/Down move only in a combo scope; Escape closes the active combo scope, or clears the focus outside one
-    private void applyKeys(boolean activationPressed, boolean escapePressed, boolean upPressed, boolean downPressed) {
+    // Up/Down move only in a combo scope; Escape or a forwarded cancel closes the active combo scope, or clears the
+    // focus outside one. Only a forwarded cancel releases the input it leaves, like a move, and makes it discard its
+    // edit; Dear ImGui handles a real Escape in the input itself
+    private void applyKeys(boolean activation, boolean escapePressed, boolean forwardedCancel, int arrowMoves) {
         Scope comboScope = activeComboScope();
-        int arrowMoves = (downPressed ? 1 : 0) - (upPressed ? 1 : 0);
         if (comboScope != null && arrowMoves != 0) {
             applyMoves(arrowMoves);
         }
 
-        if (escapePressed) {
+        if (escapePressed || forwardedCancel) {
             if (comboScope != null) {
                 closingComboOwners.add(comboScope.ownerId());
                 focusOn(comboScope.ownerId());
@@ -344,8 +360,12 @@ public final class KeyboardFocus {
                 anchored = false;
                 keyboardFocused = false;
                 focusStartPending = false;
+                if (forwardedCancel) {
+                    scheduleRelease();
+                    releaseCancelsEdit = releasePending;
+                }
             }
-        } else if (activationPressed && keyboardFocused && isMemberOfActiveScope(anchorId)) {
+        } else if (activation && keyboardFocused && isMemberOfActiveScope(anchorId)) {
             activationPending = true;
             activationId = anchorId;
         }
@@ -376,7 +396,7 @@ public final class KeyboardFocus {
             result |= CLOSE_COMBO_SCOPE;
         }
         if (kind == Kind.INPUT && releasePending && releaseId == id) {
-            result |= RELEASE_INPUT;
+            result |= releaseCancelsEdit ? RELEASE_INPUT | CANCEL_INPUT : RELEASE_INPUT;
         }
         if (!enabled || !keyboardFocused || anchorId != id) {
             return result;

@@ -1,12 +1,15 @@
 package com.ivan1pl.lorisui.imgui;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.component.Component;
 import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.api.screen.LorisScreen;
 import com.ivan1pl.lorisui.imgui.backend.ImGuiBackend;
 import com.ivan1pl.lorisui.imgui.backend.TextureData;
+import com.ivan1pl.lorisui.imgui.impl.BackendAccess;
+import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -179,6 +182,24 @@ class ImGuiSdlGl3RendererTest {
     }
 
     @Test
+    void shouldPassNavigationActionToBackendBeforeInitialize() {
+        renderer.performNavigationAction(NavigationAction.FOCUS_PREVIOUS);
+        renderer.performNavigationAction(NavigationAction.ACTIVATE);
+
+        PendingNavigationActions actions = BackendAccess.pendingNavigationActions(backend);
+        Assertions.assertEquals(-1, actions.getMoveCount());
+        Assertions.assertTrue(actions.isActivate());
+    }
+
+    @Test
+    void shouldRejectNullNavigationAction() {
+        NullPointerException thrown = Assertions.assertThrows(NullPointerException.class,
+                () -> renderer.performNavigationAction(null));
+
+        Assertions.assertEquals("action", thrown.getMessage());
+    }
+
+    @Test
     void shouldPassDisplayScaleToBackendBeforeInitialize() {
         renderer.setDisplayScale(1.5f);
 
@@ -195,6 +216,59 @@ class ImGuiSdlGl3RendererTest {
             Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_FORWARD));
             Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_BACK));
         }
+    }
+
+    @Test
+    void shouldForwardTabMoveWhileNavigationIsOffAndUiCapturesKeyboard() {
+        renderer.setKeyboardNavigationEnabled(false);
+
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_FORWARD, true));
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_FORWARD, true));
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_BACK, true));
+
+        PendingNavigationActions actions = BackendAccess.pendingNavigationActions(backend);
+        Assertions.assertEquals(1, actions.getMoveCount());
+        Assertions.assertFalse(actions.isActivate());
+        Assertions.assertFalse(actions.isCancel());
+    }
+
+    @Test
+    void shouldLeaveTabMoveToGameWhileNavigationIsOffAndUiDoesNotCaptureKeyboard() {
+        renderer.setKeyboardNavigationEnabled(false);
+
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_FORWARD, false));
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_BACK, false));
+
+        Assertions.assertEquals(0, BackendAccess.pendingNavigationActions(backend).getMoveCount());
+    }
+
+    @Test
+    void shouldNotForwardTabMoveWhileNavigationIsOn() {
+        renderer.setKeyboardNavigationEnabled(true);
+
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_FORWARD, true));
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_BACK, false));
+
+        Assertions.assertEquals(0, BackendAccess.pendingNavigationActions(backend).getMoveCount());
+    }
+
+    @Test
+    void shouldNotForwardTabReleaseOrOtherKeyWhileNavigationIsOff() {
+        renderer.setKeyboardNavigationEnabled(false);
+
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.WITHHOLD, true));
+        Assertions.assertFalse(renderer.divertTab(TabKeyFilter.Result.PASS, true));
+
+        Assertions.assertEquals(0, BackendAccess.pendingNavigationActions(backend).getMoveCount());
+    }
+
+    @Test
+    void shouldNotForwardTabMoveBeforeInitialize() {
+        renderer.setKeyboardNavigationEnabled(false);
+
+        Assertions.assertTrue(renderer.divertTab(TabKeyFilter.Result.MOVE_FORWARD));
+
+        Assertions.assertEquals(0, BackendAccess.pendingNavigationActions(backend).getMoveCount());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.ivan1pl.lorisui.lwjgl;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.component.Component;
 import com.ivan1pl.lorisui.api.component.style.Style;
 import com.ivan1pl.lorisui.api.font.Font;
@@ -273,10 +274,12 @@ abstract class ImGuiLwjglDisplayBase<RendererType extends ImGuiRenderer> {
 
     /**
      * Enables or disables keyboard navigation with Tab, Shift+Tab, the activation key, Escape and the Up and Down arrow
-     * keys. It is enabled by default; disable it on screens where Tab or other keys belong to the game. Disabling it
-     * turns off the navigation keys and ends the capture that comes from keyboard navigation at once, so the display
-     * then consumes key events only while a text or number input is being edited; the focus itself keeps working, as
-     * described for {@link com.ivan1pl.lorisui.api.backend.Backend#setKeyboardNavigationEnabled}.
+     * keys. It is enabled by default; disable it on screens where Tab or other keys belong to the game, and forward the
+     * navigation keys that the game does not use with {@link #performNavigationAction}. Disabling it turns off the
+     * navigation keys and ends the capture that comes from keyboard navigation at once, so a focused element no longer
+     * makes the display consume key events; while the display still consumes them, for example while a text or number
+     * input is being edited, Tab and Shift+Tab still move the focus, and the focus itself keeps working, as described
+     * for {@link com.ivan1pl.lorisui.api.backend.Backend#setKeyboardNavigationEnabled}.
      * <p>
      * May be called in any state of the display, including before it is initialized and after its {@code close()},
      * on the display's thread. The change takes effect from the next key event or frame.
@@ -285,6 +288,25 @@ abstract class ImGuiLwjglDisplayBase<RendererType extends ImGuiRenderer> {
      */
     public void setKeyboardNavigationEnabled(boolean enabled) {
         backend.setKeyboardNavigationEnabled(enabled);
+    }
+
+    /**
+     * Performs a keyboard navigation action as if its key were pressed, as described for
+     * {@link com.ivan1pl.lorisui.api.backend.Backend#performNavigationAction}, for example for a key that the
+     * application forwards while keyboard navigation is disabled.
+     * <p>
+     * May be called in any state of the display, including before it is initialized and after its {@code close()},
+     * on the display's thread. Actions performed while the display is not initialized or after its {@code close()}
+     * have no effect.
+     * <p>
+     * While the display consumes key events, the application does not handle the keys that it forwards; the UI needs
+     * none of them then, as described for {@link com.ivan1pl.lorisui.api.backend.Backend#performNavigationAction}.
+     *
+     * @param action navigation action to perform; must not be null
+     * @throws NullPointerException if {@code action} is null
+     */
+    public void performNavigationAction(NavigationAction action) {
+        backend.performNavigationAction(action);
     }
 
     final RendererType getRenderer() {

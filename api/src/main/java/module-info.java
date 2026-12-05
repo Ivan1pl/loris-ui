@@ -15,7 +15,8 @@
  * The backend also holds the keyboard-navigation settings of the UI it draws: whether Tab and Shift+Tab move the
  * keyboard focus through the UI's enabled buttons, inputs and combo boxes, and which
  * {@link com.ivan1pl.lorisui.api.backend.ActivationKey} activates the focused element. Both are toolkit-neutral and
- * described for {@link com.ivan1pl.lorisui.api.backend.Backend}. These components are
+ * described for {@link com.ivan1pl.lorisui.api.backend.Backend}, which also performs each
+ * {@link com.ivan1pl.lorisui.api.backend.NavigationAction} that an application forwards. These components are
  * {@link com.ivan1pl.lorisui.api.component.Focusable}: applications read whether one has the focus and request the
  * focus for it.
  * <p>

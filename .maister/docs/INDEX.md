@@ -67,7 +67,7 @@ Located in `.maister/docs/standards/architecture/`
 The layered module chain, what each layer may depend on, package and JPMS naming, `requires` / `requires static` / qualified-export rules, and the MIT-only helper modules.
 
 #### Component Model (`standards/architecture/component-model.md`)
-Marker and behavioral interfaces (incl. the threading contract of behavioral interfaces), the `Font` handle's query methods and off-thread queries, the `Backend` port and its settings, renderer and style-applier registration, texture and canvas backend hooks, host obligations (logical window size, sRGB framebuffer, input capture), and one backend per renderer.
+Marker and behavioral interfaces (incl. the threading contract of behavioral interfaces), the `Font` handle's query methods and off-thread queries, the `Backend` port, its settings and its navigation-action method, renderer and style-applier registration, texture and canvas backend hooks, host obligations (logical window size, sRGB framebuffer, input capture), and one backend per renderer.
 
 ### Java Standards
 

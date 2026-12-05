@@ -65,7 +65,7 @@ On macOS additionally:
 
 ## Keyboard Navigation
 
-What this covers: the focusable renderers (registration, focus looks, popup and combo scopes, the internal combo popup ID, the one-frame input activation, `clearActiveID` after the widget and before a disabled input's widget, `beginDisabled` around inputs and the whole combo, `AllowWhenDisabled` clicks), the always-on focus frame in `ImGuiRenderer`, the Tab diversion in the five variants (`SdlKeyEvents` reads native event memory; foreign-window Tab) and the host capture.
+What this covers: the focusable renderers (registration, focus looks, popup and combo scopes, the internal combo popup ID, the one-frame input activation, `clearActiveID` after the widget and before a disabled input's widget, `beginDisabled` around inputs and the whole combo, `AllowWhenDisabled` clicks), the always-on focus frame in `ImGuiRenderer`, the forwarded navigation actions (focusable-components check (14)), the Tab diversion in the five variants (`SdlKeyEvents` reads native event memory; foreign-window Tab) and the host capture.
 
 The pass uses both example screens. On `ExampleScreen`:
 
@@ -107,7 +107,7 @@ On `ExampleFocusScreen`, on all six examples:
 10. On the first switch to the focus screen in a run, the text input gets the caret from `onStartScreen`, and again on later visits.
 11. The status text follows Tab, shows an input edited after a mouse click but not a clicked button, shows the combo while Up/Down moves through its items, and clears on Escape.
 12. Navigation off: add a temporary, uncommitted `imGuiJmeDisplay.setKeyboardNavigationEnabled(false);` right after the display is constructed in `LorisJme3Example.simpleInitApp()` (shared by both jME examples; in an LWJGL example, `display.setKeyboardNavigationEnabled(false);` after the display is constructed in `runUi`), run a jME example and revert the call afterwards:
-    1. Tab and Space do nothing for LorisUI, and Enter only submits an edited input (the "Submitted:" line updates);
+    1. Space does nothing for LorisUI, Tab does nothing for LorisUI while no input is being edited, and Enter only submits an edited input (the "Submitted:" line updates); while an input is being edited (click into it), Tab and Shift+Tab move the focus on or back and keep the edit;
     2. the request buttons and `onStartScreen` still focus their targets;
     3. the status text still follows a mouse-edited input;
     4. keys are not captured while a button is focused: select tab 2 and press "Focus hidden tab", so the status text shows "button 2", then press F1, which hides the UI (F1 again shows it);
@@ -132,6 +132,24 @@ On `ExampleFocusScreen`, on all six examples:
     10. The disabled row never submits while it is disabled. After "Toggle (3 s)" it submits as `disabled text input` or `disabled number input`. When it is disabled mid-edit (the procedure of check 5), a later Enter does not submit.
     11. "Focus modal", type, Enter: the modal closes and "Submitted:" shows the modal input's value.
     12. Escape, a click elsewhere and Tab off an edited input don't submit. At a low frame rate, a click elsewhere and Enter in the same frame don't submit either (the edit is committed, and "Submitted:" is unchanged).
+14. Forwarded navigation actions, in the jME examples, on both example screens. Make a temporary, uncommitted edit in `LorisJme3Example.simpleInitApp()` (shared by both jME examples): call `imGuiJmeDisplay.setKeyboardNavigationEnabled(false)`; before `guiViewPort.addProcessor` add a `RawInputListener` to the input manager that forwards key presses (not repeats) to `imGuiJmeDisplay.performNavigationAction`: Page Up as `FOCUS_PREVIOUS`, Enter as `ACTIVATE`, F2 as `CANCEL`, and Up and Down as `UP` and `DOWN`; and add a `KeyTrigger(KeyInput.KEY_TAB)` input mapping whose `ActionListener` logs every press and every release it receives and forwards `FOCUS_NEXT` on a press. Escape stays jME's exit. Run a jME example, then revert the edit. On `ExampleScreen`, each input's counter (the text input's length, the number input's `/99`) shows its bound value:
+    1. On `ExampleFocusScreen`, Tab and Page Up move the focus with wrap-around, and the status text follows.
+    2. On `ExampleScreen`, Enter presses a focused button, opens the combo box, and selects an item after Up/Down. F2 in the expanded combo box closes it and returns the focus to it, and F2 elsewhere clears the focus.
+    3. No capture while a button is focused: F1 hides the UI (F1 again shows it).
+    4. Cancel, on `ExampleScreen`:
+       1. Tab into the text input, type a few characters, then press F2. The caret is gone, the input shows its text from before the typing (its bound value), and the length counter never changed.
+       2. The same on the number input: type `5` after its value, then press F2. It shows the old value, and the `/99` counter never changed.
+       3. Click into the text input, type, then press F2. Same result.
+       4. Press F2 right after Tab lands on an input, before typing. No text changes, and the focus clears.
+    5. Tab, on `ExampleScreen`, watching the Tab mapping's log:
+       1. Click into the text input, type a few characters, then press Tab. The focus moves on by one element, the text stays, the counter updates, and the mapping logs nothing, neither the press nor the release. Shift+Tab while an input is being edited moves the focus back, also with nothing logged.
+       2. While no input is being edited (a button has the focus, or nothing has), press Tab: the mapping logs exactly one press and one release, and the forwarded `FOCUS_NEXT` moves the focus by one element. The same when that Tab lands on an input, which then starts being edited: the release is still logged.
+       3. Click into an input that a button follows in the focus order, type, then hold Tab for more than one second. The focus walks forward while inputs are being edited and stays on the button once it lands there. Record what the mapping logs for the whole hold. A release logged without its press is the open roadmap item "jME key repeats after a consumed press", not the intended result.
+    6. Remove the `setKeyboardNavigationEnabled(false)` call. While nothing has the focus (right after switching to `ExampleScreen`), Tab moves the focus by two elements (the real key and the action the mapping forwards); once an element has the focus, the UI captures Tab, the mapping logs nothing, and each Tab moves the focus by one element.
+    7. Stale-commit fix, also without this check's edit and on all six examples, on `ExampleScreen`:
+       - Click into the text input, type one character, then delete it with Backspace and keep editing. The length counter stays at its old value throughout (before the fix, it showed the longer length until the editing ended).
+       - The same on the number input: append a digit and delete it, and the `/99` counter stays.
+       - Then type and press Enter. The counter shows the submitted text's value.
 
 The focusable-components checks have not been verified yet (pending the first manual pass).
 
@@ -249,20 +267,21 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 9. Re-run the manual keyboard checks:
    1. inputs: Tab into a text or number input shows the caret, typing and Tab off keep the edit and deactivate it; holding Tab across inputs at a low frame rate leaves no stray caret; Enter in an edited input submits once, after its value is committed, and ends the editing;
    2. combo boxes: a focused combo opens on Enter at its selected item, Tab, Shift+Tab, Up and Down move with the highlight, Enter selects, closes and returns the focus.
-10. Re-run the [focusable-components checks](#focusable-components) (1) to (13) on `ExampleFocusScreen`.
+10. Re-run the [focusable-components checks](#focusable-components) (1) to (14) on `ExampleFocusScreen` (check (14) also on `ExampleScreen`).
 11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`.
 12. Re-check the text area assumption of `TextRenderer`: a child window begun with a width of 0 or less is as wide as the available content width plus that width, at least 4 px; then re-run the [text wrap mode checks](#text-wrap-modes).
 13. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
 14. Re-check the `NONE` layout assumptions: a window's own draw list is drawn before those of its child windows; sibling child windows are drawn and hit-tested in the order they were begun; a child begun with `AutoResizeX | AutoResizeY` takes the size of its content; then re-run the [panel `NONE` layout checks](#panel-none-layout).
 15. Re-check the text measuring assumptions of `TextMetrics`: `ImGui::CalcTextSize` sums each character's advance per line (`\n` ends a line, `\r` is skipped, a last line counts only with width or as the only line) and rounds the width up with `IM_TRUNC(x + 0.99999f)`; imgui-java passes strings as modified UTF-8, which Dear ImGui decodes to U+FFFD for a NUL and for each surrogate; with a renderer backend without `RendererHasTextures` the atlas preloads the glyph ranges, the tab, the fallback and the ellipsis glyphs and is locked during frames, so any other character is drawn with the fallback advance; the font size is the load size (no style or window font scale is set). Then compare `ImGuiFont.measureX` and `measureY` with `ImGui.calcTextSize` under the pushed font inside a frame, for multi-line, accented, CJK, emoji and tab text.
 16. Re-check the display scale assumptions: the SDL3 and GLFW platform backends set `DisplaySize` and `DisplayFramebufferScale` in every `newFrame`; the SDL3 backend takes mouse positions only from `SDL_EVENT_MOUSE_MOTION` events (its global-mouse fallback is not ported, and button and wheel positions are ignored); the GLFW backend takes them only from the cursor position callback, the position it restores on cursor enter and its own `glfwGetCursorPos` poll while the cursor is outside the focused window; every renderer backend (also the GLES3 and Vulkan ports) sizes the framebuffer as the truncated `DisplaySize * FramebufferScale` and scales clip rectangles by `FramebufferScale`; `ImFontConfig.RasterizerDensity` is honored without `RendererHasTextures` and leaves the glyph advances unchanged. Then re-run the [display scale checks](#display-scale).
+17. Re-check the input cancel and commit assumptions: `clearActiveID()` called after an input's widget does not make Dear ImGui re-apply the abandoned text in the next frame (the input is still the last item when its active ID is cleared, so it is not reported as deactivated, and `InputTextEx`'s deactivation re-apply does not run); an active input reports an edit exactly when its text differs from the buffer passed in, compared before it deactivates at the end of the widget call (so the Enter and Escape frames still compare). Then re-run focusable-components checks (14.4) and (14.7).
 
 ## Not Covered by the Examples
 
 These paths have no example control or are not observable in the examples; they are covered only by unit tests and review (accepted gaps, see `architecture.md`):
 
 1. A display's navigation setter reaching its private backend: verified by review and with the examples.
-2. The navigation switch and the `SPACE` activation key end to end: unit tests and review only, apart from the temporary local setter call of focusable-components check (12).
+2. The navigation switch and the `SPACE` activation key end to end: unit tests and review only, apart from the temporary local edits of focusable-components checks (12) and (14); check (14) also forwards every navigation action from the jME examples.
 3. The Tab trap of a non-modal `Popup` (no example contains one): `KeyboardFocusTest` and review only.
 4. The wheel withholding from the game over an enabled canvas: the jME examples disable the fly camera and no LWJGL example reads the wheel, so it is verified by review only.
 5. Content or a panel that changes height in every frame, so a scroll request is never reached and stays applied: `PanelScrollTrackerTest` and review only (the growing content of panel scroll position check (8) settles after each press).

@@ -14,9 +14,11 @@ final class InputKeyboardFocus {
     private InputKeyboardFocus() {}
 
     // Draws the input's text field, dimmed and non-interactive while disabled, and returns whether its text was edited
-    // in this frame and whether Enter submitted it. It takes part in LorisUI keyboard focus and submits unless the
-    // input takes no input: the slot is set during every frame, so null means enableInput is false
-    static Result inputText(Focusable component, ImString value, int flags, boolean enableInput, boolean enabled) {
+    // in this frame, whether Enter submitted it, whether it was being edited and whether a forwarded cancel released
+    // it. It takes part in LorisUI keyboard focus and submits unless the input takes no input: the slot is set during
+    // every frame, so null means enableInput is false
+    static InputTextResult inputText(Focusable component, ImString value, int flags, boolean enableInput,
+                                     boolean enabled) {
         String label = "##" + component;
         int id = ImGui.getID(label);
         // Released before the widget, so an input disabled while it is edited takes no keys in this frame
@@ -27,7 +29,7 @@ final class InputKeyboardFocus {
         ImGui.beginDisabled(!enabled);
         try {
             if (keyboardFocus == null) {
-                return new Result(ImGui.inputText(label, value, flags), false);
+                return new InputTextResult(ImGui.inputText(label, value, flags), false, false, false);
             }
 
             int result = keyboardFocus.register(id, KeyboardFocus.Kind.INPUT, enabled, component);
@@ -51,15 +53,15 @@ final class InputKeyboardFocus {
             boolean submitted = wasActive && !active && !io.getKeyAlt() && !io.getKeySuper()
                     && (ImGui.isKeyPressed(ImGuiKey.Enter, true) || ImGui.isKeyPressed(ImGuiKey.KeypadEnter, true))
                     && !clicked;
-            // Clearing the active ID after the widget keeps this frame's edit, so the caller still validates it
+            // Clearing the active ID after the widget keeps this frame's edit for the caller, which discards it only
+            // when the release is a cancel
             if ((result & KeyboardFocus.RELEASE_INPUT) != 0 && active) {
                 imgui.internal.ImGui.clearActiveID();
             }
-            return new Result(edited, submitted);
+            boolean cancelled = (result & KeyboardFocus.CANCEL_INPUT) != 0 && active;
+            return new InputTextResult(edited, submitted, wasActive || active, cancelled);
         } finally {
             ImGui.endDisabled();
         }
     }
-
-    record Result(boolean edited, boolean submitted) {}
 }

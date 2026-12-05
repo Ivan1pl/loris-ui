@@ -122,7 +122,9 @@ public interface Focusable extends Component {
      * <p><b>Competing input.</b> Among several requests judged in the same frame, the last one drawn that can take
      * the focus wins, and the others are dropped. A request overrides Tab or Shift+Tab pressed in the frame in which
      * it is granted, and a mouse click in that frame drops it. With keyboard navigation enabled, Escape in that frame
-     * clears the new focus, and the activation key acts on the newly focused button or combo box.
+     * clears the new focus, and the activation key acts on the newly focused button or combo box. Navigation actions
+     * forwarded with {@link com.ivan1pl.lorisui.api.backend.Backend#performNavigationAction} compete like their keys,
+     * also while keyboard navigation is disabled.
      *
      * <p><b>Dropped requests.</b> A judged request that is not granted is dropped; it is never kept for a later draw.
      * A kept request is dropped too when the frame in which it would be granted fails while the UI is being drawn, but

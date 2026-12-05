@@ -1,13 +1,16 @@
 package com.ivan1pl.lorisui.imgui;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.api.screen.DeferredRelease;
 import com.ivan1pl.lorisui.api.screen.LorisScreen;
 import com.ivan1pl.lorisui.imgui.backend.ImGuiBackend;
+import com.ivan1pl.lorisui.imgui.impl.BackendAccess;
 import com.ivan1pl.lorisui.imgui.impl.ClassPathResources;
 import com.ivan1pl.lorisui.imgui.impl.ImGuiState;
 import com.ivan1pl.lorisui.imgui.impl.KeyboardFocus;
+import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
 import imgui.ImFont;
 import imgui.ImFontAtlas;
 import imgui.ImFontConfig;
@@ -77,8 +80,9 @@ import java.util.Objects;
  * Tab and Shift+Tab move LorisUI's keyboard focus through the screen's enabled buttons, text and number inputs and
  * combo boxes, as described for {@link com.ivan1pl.lorisui.api.backend.Backend}. Choose the key that activates the
  * focused element with {@link #setActivationKey}, turn the navigation keys off with
- * {@link #setKeyboardNavigationEnabled}, and use {@link #wantsKeyboardInput()} to keep the key events that the UI
- * captures from the game. The renderer reports the focus and grants focus requests through
+ * {@link #setKeyboardNavigationEnabled}, forward the navigation keys that the game does not use with
+ * {@link #performNavigationAction}, and use {@link #wantsKeyboardInput()} to keep the key events that the UI captures
+ * from the game. The renderer reports the focus and grants focus requests through
  * {@link com.ivan1pl.lorisui.api.component.Focusable}, also while navigation is disabled.
  *
  * <h2>Dear ImGui assertions</h2>
@@ -100,6 +104,8 @@ public abstract sealed class ImGuiRenderer
     private static final int MAX_REJECTED_FONT_DATA_SIZE = 100;
 
     private final ImGuiBackend backend;
+    // The backend's navigation actions, drained by every frame's KeyboardFocus
+    private final PendingNavigationActions pendingNavigationActions;
     private final long windowHandle;
     private final List<ImGuiFont> fonts = new ArrayList<>();
     private final KeyboardFocus keyboardFocus = new KeyboardFocus();
@@ -109,6 +115,7 @@ public abstract sealed class ImGuiRenderer
 
     ImGuiRenderer(ImGuiBackend backend, long windowHandle) {
         this.backend = Objects.requireNonNull(backend, "backend");
+        this.pendingNavigationActions = BackendAccess.pendingNavigationActions(backend);
         this.windowHandle = windowHandle;
     }
 
@@ -287,23 +294,27 @@ public abstract sealed class ImGuiRenderer
     }
 
     /**
-     * Returns whether the UI wants keyboard input. It does while a LorisUI text or number input is being edited, and,
-     * while keyboard navigation is enabled, also while an enabled button or combo box has keyboard focus, an enabled
-     * text or number input has received keyboard focus, or a combo box is expanded. While navigation is disabled, an
-     * input that a focus request gave the focus is reported only once it is being edited, from the frame after it
-     * received the focus, so a key pressed in between may reach the game. Hosts use this to keep key events that the
-     * UI handles away from the game. Because the result changes while keys are held, a host should decide a key's
+     * Returns whether the UI wants keyboard input. It does while Dear ImGui wants it, for example while a LorisUI text
+     * or number input is being edited, and, while keyboard navigation is enabled, also while an enabled button or
+     * combo box has keyboard focus, an enabled text or number input has received keyboard focus, or a combo box is
+     * expanded. While navigation is disabled, an input that a focus request gave the focus is reported only once it is
+     * being edited, from the frame after it received the focus, so a key pressed in between may reach the game.
+     * Likewise, while navigation is disabled, a button or combo box that a
+     * {@linkplain #performNavigationAction navigation action} focused is not reported, and an input that a forwarded
+     * focus move focused is reported from the frame after its editing starts. Hosts use this to keep key events that
+     * the UI handles away from the game. Because the result changes while keys are held, a host should decide a key's
      * release by the key's press rather than by this result: pass the release to the game exactly when the game
-     * received the key's press or a repeat of it; otherwise the game sees the key held down, or a release it never
-     * saw pressed.
+     * received the key's press or a repeat of it; otherwise the game sees the key held down, or a release it never saw
+     * pressed.
      *
      * <p>The result describes the most recently rendered frame. The keyboard navigation switch is read on every call,
      * so disabling navigation ends the capture that comes from it at once. Tab presses that move the keyboard focus
-     * are queued and applied by the next frame. A host must therefore render every frame while it forwards input
-     * events to the renderer: if it stops rendering, for example while the UI is hidden, the capture of the last
-     * rendered frame stays in effect, so the game keeps losing key events, and the queued Tab presses apply together
-     * on the next frame. While the UI is hidden, dispose the renderer, or at least disable keyboard navigation; a text
-     * or number input that was being edited still captures the keyboard then.
+     * are queued and applied by the next frame, and so are navigation actions. A host must therefore render every
+     * frame while it forwards input events or navigation actions to the renderer: if it stops rendering, for example
+     * while the UI is hidden, the capture of the last rendered frame stays in effect, so the game keeps losing key
+     * events, and the queued Tab presses and actions add up and apply together on the next frame. While the UI is
+     * hidden, dispose the renderer, or at least disable keyboard navigation; a text or number input that was being
+     * edited still captures the keyboard then.
      *
      * @return {@code true} if the UI wants to capture the keyboard; {@code false} if it does not, or if the renderer
      *         is not initialized
@@ -367,9 +378,11 @@ public abstract sealed class ImGuiRenderer
     /**
      * Enables or disables keyboard navigation with Tab, Shift+Tab, the activation key, Escape and the Up and Down arrow
      * keys on the backend this renderer draws with. It is enabled by default; disable it on screens where Tab or other
-     * keys belong to the game. Disabling it turns off the navigation keys and ends the capture that comes from keyboard
-     * navigation at once, so {@link #wantsKeyboardInput()} then reports keyboard input only while a text or number
-     * input is being edited; the focus itself keeps working, as described for
+     * keys belong to the game, and forward the navigation keys that the game does not use with
+     * {@link #performNavigationAction}. Disabling it turns off the navigation keys and ends the capture that comes from
+     * keyboard navigation at once, so a focused element no longer makes {@link #wantsKeyboardInput()} report keyboard
+     * input; while it still reports it, for example while a text or number input is being edited, Tab and Shift+Tab
+     * still move the focus, and the focus itself keeps working, as described for
      * {@link com.ivan1pl.lorisui.api.backend.Backend#setKeyboardNavigationEnabled}.
      *
      * <p>Can be called at any time on the host's UI thread, whether or not the renderer is initialized; the change
@@ -379,6 +392,20 @@ public abstract sealed class ImGuiRenderer
      */
     public void setKeyboardNavigationEnabled(boolean enabled) {
         backend.setKeyboardNavigationEnabled(enabled);
+    }
+
+    /**
+     * Performs a keyboard navigation action on the backend this renderer draws with, as described for
+     * {@link com.ivan1pl.lorisui.api.backend.Backend#performNavigationAction}. Actions performed before the first frame
+     * after {@link #initialize()}, including those performed while the renderer is not initialized, have no effect.
+     *
+     * <p>Can be called at any time on the host's UI thread, whether or not the renderer is initialized.
+     *
+     * @param action navigation action to perform; must not be null
+     * @throws NullPointerException if {@code action} is null
+     */
+    public void performNavigationAction(NavigationAction action) {
+        backend.performNavigationAction(action);
     }
 
     /**
@@ -435,8 +462,17 @@ public abstract sealed class ImGuiRenderer
     }
 
     // The variants pass every key event's Tab classification here as events arrive; returns whether the event is
-    // withheld from Dear ImGui. A move is queued only while keyboard navigation is enabled
+    // withheld from Dear ImGui
     boolean divertTab(TabKeyFilter.Result result) {
+        boolean move = result == TabKeyFilter.Result.MOVE_FORWARD || result == TabKeyFilter.Result.MOVE_BACK;
+        return divertTab(result, move && !backend.isKeyboardNavigationEnabled() && wantsKeyboardInput());
+    }
+
+    // keyboardCaptured is wantsKeyboardInput(), the capture by which the hosts keep the event from the game. While
+    // keyboard navigation is enabled, a move is queued as a real key. While it is disabled, a move is recorded like a
+    // forwarded focus move, but only while the UI captures the keyboard, so every Tab press moves the focus or reaches
+    // the game, never both or neither
+    boolean divertTab(TabKeyFilter.Result result, boolean keyboardCaptured) {
         int step = switch (result) {
             case PASS, WITHHOLD -> 0;
             case MOVE_FORWARD -> 1;
@@ -444,6 +480,8 @@ public abstract sealed class ImGuiRenderer
         };
         if (step != 0 && backend.isKeyboardNavigationEnabled()) {
             keyboardFocus.queueMove(step);
+        } else if (step != 0 && keyboardCaptured) {
+            pendingNavigationActions.record(step > 0 ? NavigationAction.FOCUS_NEXT : NavigationAction.FOCUS_PREVIOUS);
         }
         return result != TabKeyFilter.Result.PASS;
     }
@@ -519,7 +557,8 @@ public abstract sealed class ImGuiRenderer
 
     // Focus tracking runs whether keyboard navigation is enabled or not, so the renderers always see the KeyboardFocus
     // during the frame; the switch, read once per frame, only makes KeyboardFocus ignore the LorisUI keys and queued
-    // moves, and wantsKeyboardInput() leaves out its capture
+    // moves, and wantsKeyboardInput() leaves out its capture. The backend's forwarded navigation actions are drained
+    // here and apply either way
     private void beginKeyboardFocusFrame() {
         boolean navigationEnabled = backend.isKeyboardNavigationEnabled();
         ImGuiIO io = ImGui.getIO();
@@ -531,7 +570,8 @@ public abstract sealed class ImGuiRenderer
                 plainKey && ImGui.isKeyPressed(ImGuiKey.Escape, false),
                 plainKey && ImGui.isKeyPressed(ImGuiKey.UpArrow, true),
                 plainKey && ImGui.isKeyPressed(ImGuiKey.DownArrow, true),
-                ImGui.isMouseClicked(ImGuiMouseButton.Left));
+                ImGui.isMouseClicked(ImGuiMouseButton.Left),
+                pendingNavigationActions);
         ImGuiState.keyboardFocus = keyboardFocus;
     }
 
@@ -637,6 +677,7 @@ public abstract sealed class ImGuiRenderer
             clearBackends();
             context = null;
             keyboardFocus.reset();
+            pendingNavigationActions.clear();
             ImGuiState.hoveringScrollableWindow = false;
             ImGuiState.currentContextPtr = 0L;
             ImGuiState.keyboardFocus = null;

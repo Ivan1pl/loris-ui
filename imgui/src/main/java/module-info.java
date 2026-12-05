@@ -57,7 +57,8 @@
  * {@link com.ivan1pl.lorisui.imgui.ImGuiRenderer#wantsKeyboardInput() wantsKeyboardInput} also reports keyboard input
  * while an enabled element has the keyboard focus or a combo box is expanded, so hosts keep those keys away from the
  * game.
- * The activation key and the navigation switch are set on the backend, the renderer or a host display.
+ * The activation key and the navigation switch are set, and navigation actions performed, on the backend, the
+ * renderer or a host display.
  *
  * <p><b>OpenGL ES vertex limit.</b> The OpenGL ES 3 renderer limits the number of vertices of a single Dear ImGui
  * window, as described for {@link com.ivan1pl.lorisui.imgui.ImGuiSdlGles3Renderer ImGuiSdlGles3Renderer}.

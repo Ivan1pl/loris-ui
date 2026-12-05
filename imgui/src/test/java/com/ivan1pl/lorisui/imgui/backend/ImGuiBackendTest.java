@@ -1,6 +1,7 @@
 package com.ivan1pl.lorisui.imgui.backend;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.component.Button;
 import com.ivan1pl.lorisui.api.component.Canvas;
 import com.ivan1pl.lorisui.api.component.Component;
@@ -15,6 +16,8 @@ import com.ivan1pl.lorisui.api.component.style.Style;
 import com.ivan1pl.lorisui.api.component.style.TextInputStyle;
 import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
+import com.ivan1pl.lorisui.imgui.impl.BackendAccess;
+import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.impl.CanvasRenderer;
@@ -188,6 +191,56 @@ class ImGuiBackendTest {
 
         Assertions.assertEquals("activationKey", thrown.getMessage());
         Assertions.assertEquals(ActivationKey.SPACE, backend.getActivationKey());
+    }
+
+    @Test
+    void shouldRecordNavigationActionInBackendHolder() {
+        backend.performNavigationAction(NavigationAction.FOCUS_NEXT);
+        backend.performNavigationAction(NavigationAction.CANCEL);
+
+        PendingNavigationActions actions = BackendAccess.pendingNavigationActions(backend);
+        Assertions.assertEquals(1, actions.getMoveCount());
+        Assertions.assertTrue(actions.isCancel());
+        Assertions.assertFalse(actions.isActivate());
+    }
+
+    @Test
+    void shouldRejectNullNavigationActionKeepingHolderUnchanged() {
+        backend.performNavigationAction(NavigationAction.DOWN);
+
+        NullPointerException thrown = Assertions.assertThrows(NullPointerException.class,
+                () -> backend.performNavigationAction(null));
+
+        PendingNavigationActions actions = BackendAccess.pendingNavigationActions(backend);
+        Assertions.assertEquals("action", thrown.getMessage());
+        Assertions.assertEquals(1, actions.getArrowCount());
+        Assertions.assertEquals(0, actions.getMoveCount());
+        Assertions.assertFalse(actions.isActivate());
+        Assertions.assertFalse(actions.isCancel());
+    }
+
+    @Test
+    void shouldRejectSecondBackendAccessRegistrationKeepingFirst() {
+        PendingNavigationActions before = BackendAccess.pendingNavigationActions(backend);
+
+        Assertions.assertThrows(IllegalStateException.class,
+                () -> BackendAccess.register(_ -> new PendingNavigationActions()));
+
+        backend.performNavigationAction(NavigationAction.ACTIVATE);
+        PendingNavigationActions after = BackendAccess.pendingNavigationActions(backend);
+        Assertions.assertSame(before, after);
+        Assertions.assertTrue(after.isActivate());
+    }
+
+    @Test
+    void shouldRejectNullBackendAccessLookupKeepingRegistration() {
+        PendingNavigationActions before = BackendAccess.pendingNavigationActions(backend);
+
+        NullPointerException thrown = Assertions.assertThrows(NullPointerException.class,
+                () -> BackendAccess.register(null));
+
+        Assertions.assertEquals("lookup", thrown.getMessage());
+        Assertions.assertSame(before, BackendAccess.pendingNavigationActions(backend));
     }
 
     @Test

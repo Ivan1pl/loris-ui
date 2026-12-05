@@ -9,11 +9,8 @@ import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import imgui.ImGui;
 import imgui.type.ImString;
 
-import java.util.Map;
-import java.util.WeakHashMap;
-
 public class TextInputRenderer extends Renderer<TextInput> {
-    private final Map<TextInput, String> lastEditValue = new WeakHashMap<>();
+    private final InputEditTracker editTracker = new InputEditTracker();
 
     @Override
     public void render(TextInput component, int w, int h, RendererProvider rendererProvider,
@@ -38,16 +35,10 @@ public class TextInputRenderer extends Renderer<TextInput> {
         try {
             ImString imString = new ImString(component.getValue());
             imString.inputData.isResizable = true;
-            InputKeyboardFocus.Result result = InputKeyboardFocus.inputText(component, imString, 0, enableInput,
-                    enabled);
-            if (result.edited()) {
-                lastEditValue.put(component, imString.get());
-            }
-            if (!result.edited() || result.submitted()) {
-                String value = lastEditValue.remove(component);
-                if (value != null) {
-                    component.validateInput(value);
-                }
+            InputTextResult result = InputKeyboardFocus.inputText(component, imString, 0, enableInput, enabled);
+            String value = editTracker.update(component, imString.get(), result);
+            if (value != null) {
+                component.validateInput(value);
             }
             if (result.submitted()) {
                 component.submit();

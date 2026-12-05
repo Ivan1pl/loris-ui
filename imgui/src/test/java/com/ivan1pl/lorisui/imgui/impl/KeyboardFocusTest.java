@@ -1,5 +1,6 @@
 package com.ivan1pl.lorisui.imgui.impl;
 
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -1641,9 +1642,225 @@ class KeyboardFocusTest {
         Assertions.assertEquals(1, focusable(ID_D).getRequestClearCount());
     }
 
-    // Every frame starts later than the previous one; navigation is enabled unless NAVIGATION_OFF is passed
+    @Test
+    void shouldMoveFocusByNetForwardedMovesWhileNavigationIsOff() {
+        KeyboardFocus focus = new KeyboardFocus();
+        inputFrame(focus, Input.NAVIGATION_OFF, ID_A, ID_B, ID_C);
+
+        begin(focus, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT, Input.FORWARDED_FOCUS_NEXT,
+                Input.FORWARDED_FOCUS_PREVIOUS);
+        int[] netForwardFrame = registerAndEnd(focus, ID_A, ID_B, ID_C);
+        begin(focus, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_PREVIOUS, Input.FORWARDED_FOCUS_PREVIOUS);
+        int[] netBackwardFrame = registerAndEnd(focus, ID_A, ID_B, ID_C);
+        boolean captureOnButton = focus.wantsCapture();
+
+        Assertions.assertArrayEquals(new int[] {FOCUS_STARTED, 0, 0}, netForwardFrame);
+        Assertions.assertArrayEquals(new int[] {0, FOCUS_STARTED, 0}, netBackwardFrame);
+        Assertions.assertTrue(captureOnButton);
+    }
+
+    @Test
+    void shouldActivateWithForwardedActionWhileNavigationIsOffOnlyOnKeyboardFocusedButtonOrCombo() {
+        KeyboardFocus button = new KeyboardFocus();
+        inputFrame(button, Input.NAVIGATION_OFF, ID_A, ID_B);
+        begin(button, Input.NAVIGATION_OFF, Input.FORWARDED_ACTIVATE);
+        int[] withoutKeyboardFocus = registerAndEnd(button, ID_A, ID_B);
+        begin(button, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT);
+        registerAndEnd(button, ID_A, ID_B);
+        begin(button, Input.NAVIGATION_OFF, Input.FORWARDED_ACTIVATE);
+        int[] buttonActivation = registerAndEnd(button, ID_A, ID_B);
+
+        KeyboardFocus combo = new KeyboardFocus();
+        closedComboFrame(combo, Input.NAVIGATION_OFF);
+        closedComboFrame(combo, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT, Input.FORWARDED_FOCUS_NEXT);
+        int[] comboActivation = openComboFrame(combo, ID_ITEM_2, NO_ELEMENT, Input.NAVIGATION_OFF,
+                Input.FORWARDED_ACTIVATE);
+        int[] afterComboOpened = openComboFrame(combo, ID_ITEM_2, NO_ELEMENT, Input.NAVIGATION_OFF);
+
+        KeyboardFocus input = new KeyboardFocus();
+        inputPanelFrame(input, false, Input.NAVIGATION_OFF);
+        inputPanelFrame(input, false, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT, Input.FORWARDED_FOCUS_NEXT);
+        int[] inputActivation = inputPanelFrame(input, true, Input.NAVIGATION_OFF, Input.FORWARDED_ACTIVATE);
+
+        Assertions.assertArrayEquals(new int[] {0, 0}, withoutKeyboardFocus);
+        Assertions.assertArrayEquals(
+                new int[] {KeyboardFocus.FOCUS_LOOK | KeyboardFocus.ACTIVATE, 0}, buttonActivation);
+        Assertions.assertArrayEquals(
+                new int[] {0, KeyboardFocus.FOCUS_LOOK | KeyboardFocus.ACTIVATE, 0, 0, 0, 0}, comboActivation);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0, KeyboardFocus.FOCUS_LOOK, 0, 0}, afterComboOpened);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0}, inputActivation);
+    }
+
+    @Test
+    void shouldMoveWithForwardedUpAndDownOnlyInComboScopeWhileNavigationIsOff() {
+        KeyboardFocus buttons = new KeyboardFocus();
+        frame(buttons, ID_A, ID_B, ID_C);
+        buttons.queueMove(1);
+        frame(buttons, ID_A, ID_B, ID_C);
+        begin(buttons, Input.NAVIGATION_OFF, Input.FORWARDED_DOWN);
+        int[] afterDownOutsideCombo = registerAndEnd(buttons, ID_A, ID_B, ID_C);
+        begin(buttons, Input.NAVIGATION_OFF, Input.FORWARDED_UP);
+        int[] afterUpOutsideCombo = registerAndEnd(buttons, ID_A, ID_B, ID_C);
+
+        KeyboardFocus combo = new KeyboardFocus();
+        openComboFromKeyboard(combo, NO_ELEMENT);
+        int[] afterDown = openComboFrame(combo, NO_ELEMENT, NO_ELEMENT, Input.NAVIGATION_OFF, Input.FORWARDED_DOWN);
+        int[] afterUpWrap = openComboFrame(combo, NO_ELEMENT, NO_ELEMENT, Input.NAVIGATION_OFF, Input.FORWARDED_UP,
+                Input.FORWARDED_UP);
+        int[] afterNetDown = openComboFrame(combo, NO_ELEMENT, NO_ELEMENT, Input.NAVIGATION_OFF, Input.FORWARDED_DOWN,
+                Input.FORWARDED_DOWN, Input.FORWARDED_UP);
+
+        Assertions.assertArrayEquals(new int[] {KeyboardFocus.FOCUS_LOOK, 0, 0}, afterDownOutsideCombo);
+        Assertions.assertArrayEquals(new int[] {KeyboardFocus.FOCUS_LOOK, 0, 0}, afterUpOutsideCombo);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0, FOCUS_STARTED, 0, 0}, afterDown);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0, 0, FOCUS_STARTED, 0}, afterUpWrap);
+        Assertions.assertArrayEquals(new int[] {0, 0, FOCUS_STARTED, 0, 0, 0}, afterNetDown);
+    }
+
+    @Test
+    void shouldCloseComboOrClearFocusOnForwardedCancelOverForwardedActivationWhileNavigationIsOff() {
+        KeyboardFocus focus = new KeyboardFocus();
+        openComboFromKeyboard(focus, ID_ITEM_2);
+
+        int[] cancelFrame = openComboFrame(focus, ID_ITEM_2, NO_ELEMENT, Input.NAVIGATION_OFF,
+                Input.FORWARDED_CANCEL, Input.FORWARDED_ACTIVATE);
+        int[] afterClose = closedComboFrame(focus, Input.NAVIGATION_OFF);
+        int[] cancelOutside = closedComboFrame(focus, Input.NAVIGATION_OFF, Input.FORWARDED_CANCEL,
+                Input.FORWARDED_ACTIVATE);
+        boolean captureAfterCancelOutside = focus.wantsCapture();
+        int[] afterForwardedMove = closedComboFrame(focus, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT);
+
+        Assertions.assertArrayEquals(
+                new int[] {0, FOCUS_STARTED | KeyboardFocus.CLOSE_COMBO_SCOPE, 0, 0, 0, 0}, cancelFrame);
+        Assertions.assertArrayEquals(new int[] {0, KeyboardFocus.FOCUS_LOOK, 0}, afterClose);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0}, cancelOutside);
+        Assertions.assertFalse(captureAfterCancelOutside);
+        Assertions.assertArrayEquals(new int[] {FOCUS_STARTED, 0, 0}, afterForwardedMove);
+    }
+
+    @Test
+    void shouldReleaseInputWithCancelOnForwardedCancelAndWithoutItOnForwardedMove() {
+        int cancelRelease = KeyboardFocus.RELEASE_INPUT | KeyboardFocus.CANCEL_INPUT;
+        KeyboardFocus tabbed = new KeyboardFocus();
+        tabToInput(tabbed);
+        inputPanelFrame(tabbed, true, Input.NAVIGATION_OFF);
+        int[] tabbedCancelFrame = inputPanelFrame(tabbed, true, Input.NAVIGATION_OFF, Input.FORWARDED_CANCEL);
+        boolean captureAfterCancel = tabbed.wantsCapture();
+        int[] tabbedNextFrame = inputPanelFrame(tabbed, false, Input.NAVIGATION_OFF);
+
+        KeyboardFocus clicked = new KeyboardFocus();
+        inputPanelFrame(clicked, false, Input.NAVIGATION_OFF);
+        begin(clicked, Input.NAVIGATION_OFF, Input.CLICK);
+        clicked.register(ID_A, KeyboardFocus.Kind.BUTTON, true, focusable(ID_A));
+        clicked.register(ID_INPUT, KeyboardFocus.Kind.INPUT, true, focusable(ID_INPUT));
+        clicked.reportInput(ID_INPUT, true);
+        clicked.reportClick(ID_INPUT);
+        clicked.register(ID_B, KeyboardFocus.Kind.BUTTON, true, focusable(ID_B));
+        clicked.endFrame();
+        int[] clickedCancelFrame = inputPanelFrame(clicked, true, Input.NAVIGATION_OFF, Input.FORWARDED_CANCEL);
+
+        KeyboardFocus moved = new KeyboardFocus();
+        tabToInput(moved);
+        inputPanelFrame(moved, true, Input.NAVIGATION_OFF);
+        int[] moveFrame = inputPanelFrame(moved, true, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT);
+
+        KeyboardFocus movedAndCancelled = new KeyboardFocus();
+        tabToInput(movedAndCancelled);
+        inputPanelFrame(movedAndCancelled, true, Input.NAVIGATION_OFF);
+        int[] moveAndCancelFrame = inputPanelFrame(movedAndCancelled, true, Input.NAVIGATION_OFF,
+                Input.FORWARDED_FOCUS_NEXT, Input.FORWARDED_CANCEL);
+
+        KeyboardFocus pending = new KeyboardFocus();
+        tabToInput(pending);
+        int[] pendingCancelFrame = inputPanelFrame(pending, true, Input.NAVIGATION_OFF, Input.FORWARDED_CANCEL);
+        boolean captureAfterPendingCancel = pending.wantsCapture();
+        int[] pendingNextFrame = inputPanelFrame(pending, false, Input.NAVIGATION_OFF);
+
+        Assertions.assertArrayEquals(new int[] {0, cancelRelease, 0}, tabbedCancelFrame);
+        Assertions.assertFalse(captureAfterCancel);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0}, tabbedNextFrame);
+        Assertions.assertArrayEquals(new int[] {0, cancelRelease, 0}, clickedCancelFrame);
+        Assertions.assertArrayEquals(new int[] {0, KeyboardFocus.RELEASE_INPUT, FOCUS_STARTED}, moveFrame);
+        Assertions.assertArrayEquals(new int[] {0, cancelRelease, 0}, moveAndCancelFrame);
+        Assertions.assertArrayEquals(new int[] {0, cancelRelease, 0}, pendingCancelFrame);
+        Assertions.assertFalse(captureAfterPendingCancel);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0}, pendingNextFrame);
+    }
+
+    @Test
+    void shouldAddForwardedMovesToQueuedMovesWhileNavigationIsOn() {
+        KeyboardFocus focus = new KeyboardFocus();
+        frame(focus, ID_A, ID_B, ID_C);
+
+        focus.queueMove(1);
+        int[] combinedFrame = inputFrame(focus, Input.FORWARDED_FOCUS_NEXT, ID_A, ID_B, ID_C);
+
+        Assertions.assertArrayEquals(new int[] {0, FOCUS_STARTED, 0}, combinedFrame);
+    }
+
+    @Test
+    void shouldAddForwardedArrowsToRealArrowsWhileNavigationIsOn() {
+        KeyboardFocus focus = new KeyboardFocus();
+        openComboFromKeyboard(focus, NO_ELEMENT);
+
+        int[] sameDirectionFrame = openComboFrame(focus, NO_ELEMENT, NO_ELEMENT, Input.DOWN, Input.FORWARDED_DOWN);
+        int[] oppositeDirectionFrame = openComboFrame(focus, NO_ELEMENT, NO_ELEMENT, Input.DOWN, Input.FORWARDED_UP);
+
+        Assertions.assertArrayEquals(new int[] {0, 0, 0, 0, FOCUS_STARTED, 0}, sameDirectionFrame);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0, 0, KeyboardFocus.FOCUS_LOOK, 0}, oppositeDirectionFrame);
+    }
+
+    @Test
+    void shouldConsumeForwardedActionsOnceAlsoWhenFrameIsDiscarded() {
+        KeyboardFocus focus = new KeyboardFocus();
+        frame(focus, ID_A, ID_B, ID_C);
+        PendingNavigationActions actions = new PendingNavigationActions();
+
+        begin(focus, actions, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT, Input.FORWARDED_DOWN,
+                Input.FORWARDED_ACTIVATE, Input.FORWARDED_CANCEL);
+        focus.register(ID_A, KeyboardFocus.Kind.BUTTON, true, focusable(ID_A));
+        focus.discardFrame();
+        boolean emptyAfterDiscardedFrame = isEmpty(actions);
+        int[] retriedFrame = inputFrame(focus, Input.NAVIGATION_OFF, ID_A, ID_B, ID_C);
+        begin(focus, actions, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT);
+        int[] completedFrame = registerAndEnd(focus, ID_A, ID_B, ID_C);
+        boolean emptyAfterCompletedFrame = isEmpty(actions);
+        int[] nextFrame = inputFrame(focus, Input.NAVIGATION_OFF, ID_A, ID_B, ID_C);
+
+        Assertions.assertTrue(emptyAfterDiscardedFrame);
+        Assertions.assertArrayEquals(new int[] {0, 0, 0}, retriedFrame);
+        Assertions.assertArrayEquals(new int[] {FOCUS_STARTED, 0, 0}, completedFrame);
+        Assertions.assertTrue(emptyAfterCompletedFrame);
+        Assertions.assertArrayEquals(new int[] {KeyboardFocus.FOCUS_LOOK, 0, 0}, nextFrame);
+    }
+
+    @Test
+    void shouldGrantSameFrameRequestOverForwardedMove() {
+        KeyboardFocus focus = new KeyboardFocus();
+        inputFrame(focus, Input.NAVIGATION_OFF, ID_A, ID_B, ID_C);
+
+        requestFocus(ID_C);
+        begin(focus, Input.NAVIGATION_OFF, Input.FORWARDED_FOCUS_NEXT);
+        int[] requestFrame = registerAndEnd(focus, ID_A, ID_B, ID_C);
+
+        Assertions.assertArrayEquals(new int[] {0, 0, FOCUS_STARTED}, requestFrame);
+        Assertions.assertEquals(0, focusable(ID_A).getFocusedTrueCount());
+        Assertions.assertEquals(1, focusable(ID_C).getRequestClearCount());
+    }
+
+    // Every frame starts later than the previous one; navigation is enabled unless NAVIGATION_OFF is passed. The
+    // forwarded inputs are recorded in a fresh holder of navigation actions
     private void begin(KeyboardFocus focus, Input... inputs) {
+        begin(focus, new PendingNavigationActions(), inputs);
+    }
+
+    private void begin(KeyboardFocus focus, PendingNavigationActions actions, Input... inputs) {
         List<Input> pressed = List.of(inputs);
+        for (Input input : inputs) {
+            if (input.getForwardedAction() != null) {
+                actions.record(input.getForwardedAction());
+            }
+        }
         frameStart += FRAME_DURATION;
         focus.beginFrame(
                 frameStart,
@@ -1652,7 +1869,13 @@ class KeyboardFocusTest {
                 pressed.contains(Input.ESCAPE),
                 pressed.contains(Input.UP),
                 pressed.contains(Input.DOWN),
-                pressed.contains(Input.CLICK));
+                pressed.contains(Input.CLICK),
+                actions);
+    }
+
+    private static boolean isEmpty(PendingNavigationActions actions) {
+        return actions.getMoveCount() == 0 && actions.getArrowCount() == 0 && !actions.isActivate()
+                && !actions.isCancel();
     }
 
     private RecordingFocusable focusable(int id) {
@@ -1887,6 +2110,27 @@ class KeyboardFocusTest {
         UP,
         DOWN,
         CLICK,
-        NAVIGATION_OFF
+        NAVIGATION_OFF,
+        FORWARDED_FOCUS_NEXT(NavigationAction.FOCUS_NEXT),
+        FORWARDED_FOCUS_PREVIOUS(NavigationAction.FOCUS_PREVIOUS),
+        FORWARDED_ACTIVATE(NavigationAction.ACTIVATE),
+        FORWARDED_CANCEL(NavigationAction.CANCEL),
+        FORWARDED_UP(NavigationAction.UP),
+        FORWARDED_DOWN(NavigationAction.DOWN);
+
+        // The navigation action this input forwards, or null for a real key, a click or the navigation switch
+        private final NavigationAction forwardedAction;
+
+        Input() {
+            this(null);
+        }
+
+        Input(NavigationAction forwardedAction) {
+            this.forwardedAction = forwardedAction;
+        }
+
+        NavigationAction getForwardedAction() {
+            return forwardedAction;
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.ivan1pl.lorisui.api.screen;
 
 import com.ivan1pl.lorisui.api.backend.ActivationKey;
 import com.ivan1pl.lorisui.api.backend.Backend;
+import com.ivan1pl.lorisui.api.backend.NavigationAction;
 import com.ivan1pl.lorisui.api.component.Component;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import org.junit.jupiter.api.Assertions;
@@ -255,6 +256,9 @@ class LorisScreenTest {
         public void setKeyboardNavigationEnabled(boolean enabled) {
             keyboardNavigationEnabled = enabled;
         }
+
+        @Override
+        public void performNavigationAction(NavigationAction action) {}
 
         private List<Component> lastRendered() {
             return rendered.getLast();
