@@ -1,6 +1,7 @@
 package com.ivan1pl.lorisui.imgui.renderer;
 
 import com.ivan1pl.lorisui.api.component.Component;
+import com.ivan1pl.lorisui.api.component.Panel;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.imgui.backend.ImGuiBackend;
 
@@ -39,7 +40,14 @@ public abstract class Renderer<ComponentType extends Component> {
      * @param enableInput       {@code true} when the component may react to mouse and keyboard input; {@code false}
      *                          when it is only displayed, for example as the label of a combo box item. Child
      *                          components must not receive {@code true} when this is {@code false}.
+     * @param ignoreMouseInput  {@code true} when the component is drawn inside a panel that
+     *                          {@linkplain Panel#isIgnoreMouseInput() ignores mouse input}: the windows the component
+     *                          begins then get {@code ImGuiWindowFlags.NoMouseInputs}, so the mouse reaches whatever is
+     *                          drawn below them, while keyboard input is still governed by {@code enableInput}. Pass it
+     *                          unchanged to child components drawn inside this component's area; a {@link Panel}
+     *                          renderer ignores it and passes the panel's own setting instead.
      */
     public abstract void render(ComponentType component, int w, int h, RendererProvider rendererProvider,
-                                BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput);
+                                BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                                boolean ignoreMouseInput);
 }

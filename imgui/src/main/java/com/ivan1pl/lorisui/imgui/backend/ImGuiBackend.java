@@ -265,7 +265,7 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
         }
         drawing = true;
         try {
-            components.forEach(c -> getRenderer(c).render(c, w, h, this, bundleKeyResolver, true, true));
+            components.forEach(c -> getRenderer(c).render(c, w, h, this, bundleKeyResolver, true, true, false));
         } finally {
             drawing = wasDrawing;
         }

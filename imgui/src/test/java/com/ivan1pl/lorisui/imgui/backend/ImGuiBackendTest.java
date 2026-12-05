@@ -277,7 +277,8 @@ class ImGuiBackendTest {
     private static final class NoOpRenderer<ComponentType extends Component> extends Renderer<ComponentType> {
         @Override
         public void render(ComponentType component, int w, int h, RendererProvider rendererProvider,
-                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {}
+                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                           boolean ignoreMouseInput) {}
     }
 
     private static final class NoOpStyleApplier<StyleType extends Style> implements StyleApplier<StyleType> {

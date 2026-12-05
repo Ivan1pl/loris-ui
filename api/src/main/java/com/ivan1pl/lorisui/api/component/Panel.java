@@ -68,6 +68,17 @@ import java.util.function.Supplier;
  * again once the control lets go. Hover is tracked by the panel's ID, so a panel created anew for every layout keeps
  * its hover, and the hover action of its most recently drawn instance runs.
  *
+ * <p>A panel that ignores mouse input, set with the builder's {@code ignoreMouseInput(true)}, lets the mouse through
+ * to whatever is drawn below it, such as other panels or the game, as if the panel were not there. The setting of a
+ * panel applies to the panel and to the components inside it that are not panels: none of them is clicked or hovered
+ * with the mouse, and the panel's content is not scrolled with the mouse wheel or the scroll bar. A nested panel,
+ * such as a button, takes mouse input unless it ignores mouse input itself. The pointer over such a nested panel
+ * hovers the panel that ignores mouse input too, which then runs its hover action and shows its tooltip; over the rest
+ * of the panel it hovers what is below. Keyboard input is not affected: the components inside the panel still take
+ * the keyboard focus and are activated with the keyboard, and {@link #setScrollPosition(float)} still scrolls it. A
+ * {@link ModalPopup} that ignores mouse input still blocks the input to everything behind it, and a click that
+ * passes through a {@link Popup} counts as a click outside it, so the popup closes.
+ *
  * <p>Every panel has an ID. Panel IDs are stable keys that must be unique among siblings, that is among the panels
  * of the same parent or among the top-level panels of a screen. Backends use the ID to recognize the same panel
  * from one frame to the next, so it should not change while the panel is shown.
@@ -87,6 +98,7 @@ public class Panel implements Component {
     private final List<Style> styles;
     private final Supplier<Panel> tooltip;
     private final boolean scrollable;
+    private final boolean ignoreMouseInput;
     private final int paddingTop;
     private final int paddingBottom;
     private final int paddingLeft;
@@ -97,7 +109,8 @@ public class Panel implements Component {
     Panel(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
           IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
           List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip, boolean scrollable,
-          int paddingTop, int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction) {
+          boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
+          HoverAction hoverAction) {
         this.id = id;
         this.x = x;
         this.y = y;
@@ -110,6 +123,7 @@ public class Panel implements Component {
         this.styles = Collections.unmodifiableList(styles);
         this.tooltip = tooltip;
         this.scrollable = scrollable;
+        this.ignoreMouseInput = ignoreMouseInput;
         this.paddingTop = paddingTop;
         this.paddingBottom = paddingBottom;
         this.paddingLeft = paddingLeft;
@@ -234,6 +248,16 @@ public class Panel implements Component {
      */
     public boolean isScrollable() {
         return scrollable;
+    }
+
+    /**
+     * Returns whether the panel ignores mouse input and lets it through to whatever is drawn below it, as described in
+     * the {@linkplain Panel class description}.
+     *
+     * @return {@code true} when the panel ignores mouse input
+     */
+    public boolean isIgnoreMouseInput() {
+        return ignoreMouseInput;
     }
 
     /**
@@ -450,6 +474,7 @@ public class Panel implements Component {
         private final List<Style> styles = new ArrayList<>();
         private Supplier<Panel> tooltip = () -> null;
         private boolean scrollable = true;
+        private boolean ignoreMouseInput = false;
         private int paddingTop = 0;
         private int paddingBottom = 0;
         private int paddingLeft = 0;
@@ -751,6 +776,20 @@ public class Panel implements Component {
         }
 
         /**
+         * Sets whether the panel ignores mouse input and lets it through to whatever is drawn below it, as described
+         * in the {@linkplain Panel class description}. Defaults to {@code false}. Backends that lack the feature may
+         * ignore this setting.
+         *
+         * @param ignoreMouseInput {@code true} to make the panel ignore mouse input
+         * @return this builder
+         */
+        @SuppressWarnings("unchecked")
+        public BuilderType ignoreMouseInput(boolean ignoreMouseInput) {
+            this.ignoreMouseInput = ignoreMouseInput;
+            return (BuilderType) this;
+        }
+
+        /**
          * Sets the padding between the panel's edges and its content, in logical pixels, on all four sides. Each
          * side defaults to 0. Padding setters apply in the order they are called: this setter replaces the padding
          * of every side set before, and a later per-side setter such as {@link #paddingLeft(int)} replaces only its
@@ -881,7 +920,7 @@ public class Panel implements Component {
             Objects.requireNonNull(width, "width");
             Objects.requireNonNull(height, "height");
             return factory.createNew(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                    scrollable, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction);
+                    scrollable, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction);
         }
 
         private static void requireNonNegative(int value, String label) {
@@ -894,8 +933,9 @@ public class Panel implements Component {
             PanelType createNew(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                                 IntBinaryOperator height, Layout layout, Supplier<Background> background,
                                 Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
-                                Supplier<Panel> tooltip, boolean scrollable, int paddingTop, int paddingBottom,
-                                int paddingLeft, int paddingRight, HoverAction hoverAction);
+                                Supplier<Panel> tooltip, boolean scrollable, boolean ignoreMouseInput,
+                                int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
+                                HoverAction hoverAction);
         }
     }
 
@@ -905,7 +945,7 @@ public class Panel implements Component {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional: the panel is placed at (0, 0), arranges its content vertically, has no background, no tooltip and
-     * no styles, has no padding, is shown, is scrollable and does nothing when hovered.
+     * no styles, has no padding, is shown, is scrollable, takes mouse input and does nothing when hovered.
      */
     public static class Builder extends BaseBuilder<Panel, Builder> {
         private Builder(Supplier<String> id) {

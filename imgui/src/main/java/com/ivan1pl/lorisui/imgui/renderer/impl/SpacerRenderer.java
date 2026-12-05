@@ -9,7 +9,8 @@ import imgui.ImGui;
 public class SpacerRenderer extends Renderer<Spacer> {
     @Override
     public void render(Spacer component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         ImGui.dummy(Math.max(component.getWidth(), 1), Math.max(component.getHeight(), 1));
     }
 }

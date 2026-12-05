@@ -31,7 +31,8 @@ public class ComboBoxRenderer<ItemType> extends Renderer<ComboBox<ItemType>> {
 
     @Override
     public void render(ComboBox<ItemType> component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         boolean enabled = component.isEnabled();
         // The slot is set during every frame, so null means this combo takes no input
         KeyboardFocus keyboardFocus = enableInput ? ImGuiState.keyboardFocus : null;
@@ -88,7 +89,7 @@ public class ComboBoxRenderer<ItemType> extends Renderer<ComboBox<ItemType>> {
             ImGui.beginChild("##comboPreview#" + preview, preview.getWidth(w, h), preview.getHeight(w, h), false,
                     FLAGS_CHILD);
             rendererProvider.getRenderer(preview)
-                    .render(preview, w, h, rendererProvider, bundleKeyResolver, false, false);
+                    .render(preview, w, h, rendererProvider, bundleKeyResolver, false, false, ignoreMouseInput);
             ImGui.endChild();
         } finally {
             ImGui.endDisabled();
@@ -157,8 +158,9 @@ public class ComboBoxRenderer<ItemType> extends Renderer<ComboBox<ItemType>> {
             ImGui.sameLine();
             ImGui.beginChild("##comboItem#" + item.label(), item.label().getWidth(w, h),
                     item.label().getHeight(w, h), false, FLAGS_CHILD);
+            // The list is drawn in the combo's own popup window, which is not inside the combo's panel
             rendererProvider.getRenderer(item.label())
-                    .render(item.label(), w, h, rendererProvider, bundleKeyResolver, false, false);
+                    .render(item.label(), w, h, rendererProvider, bundleKeyResolver, false, false, false);
             ImGui.endChild();
 
             if (selected) {

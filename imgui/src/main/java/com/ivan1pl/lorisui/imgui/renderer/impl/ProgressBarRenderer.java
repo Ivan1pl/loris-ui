@@ -12,7 +12,8 @@ import imgui.flag.ImGuiStyleVar;
 public class ProgressBarRenderer extends Renderer<ProgressBar> {
     @Override
     public void render(ProgressBar component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         Float rounding = component.getRounding();
         Color backgroundColor = component.getBackgroundColor();
         Color barColor = component.getBarColor();

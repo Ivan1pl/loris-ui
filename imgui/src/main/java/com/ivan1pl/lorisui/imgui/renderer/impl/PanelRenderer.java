@@ -60,10 +60,15 @@ public class PanelRenderer extends Renderer<Panel> {
 
     @Override
     public void render(Panel component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean parentIgnoresMouseInput) {
         if (!component.isOpen() && !topLevel) {
             return;
         }
+        // A panel ignores mouse input by its own setting only, which applies to every window it begins and is passed
+        // to its children, so a nested panel that takes mouse input still takes it
+        boolean ignoreMouseInput = component.isIgnoreMouseInput();
+        int inputFlags = WindowInputFlags.of(enableInput, ignoreMouseInput);
         int startDepth = styleStack.depth();
         for (Style style : component.getStyles()) {
             styleStack.pushStyle(style, rendererProvider);
@@ -85,7 +90,7 @@ public class PanelRenderer extends Renderer<Panel> {
                 ImGui.setNextWindowPos(component.getX(w, h), component.getY(w, h), ImGuiCond.Always, 0f, 0f);
                 ImGui.setNextWindowSize(component.getWidth(w, h), component.getHeight(w, h), ImGuiCond.Always);
                 boolean open;
-                int flags = enableInput ? FLAGS_POPUP : (FLAGS_POPUP | ImGuiWindowFlags.NoInputs);
+                int flags = FLAGS_POPUP | inputFlags;
                 if (component instanceof ModalPopup) {
                     modalPopupOpen.set(component.isOpen());
                     open = ImGui.beginPopupModal(id, modalPopupOpen, flags);
@@ -101,7 +106,7 @@ public class PanelRenderer extends Renderer<Panel> {
                     popupScopePushed = true;
                 }
             } else if (topLevel) {
-                int flags = enableInput ? FLAGS_WINDOW : (FLAGS_WINDOW | ImGuiWindowFlags.NoInputs);
+                int flags = FLAGS_WINDOW | inputFlags;
                 if (component.isOpen()) {
                     ImGui.setNextWindowPos(component.getX(w, h), component.getY(w, h), ImGuiCond.Always, 0f, 0f);
                     ImGui.setNextWindowSize(component.getWidth(w, h), component.getHeight(w, h), ImGuiCond.Always);
@@ -115,8 +120,8 @@ public class PanelRenderer extends Renderer<Panel> {
                     return;
                 }
             } else {
-                int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
-                ImGui.beginChild(id, component.getWidth(w, h), component.getHeight(w, h), false, flags);
+                ImGui.beginChild(id, component.getWidth(w, h), component.getHeight(w, h), false,
+                        FLAGS_CHILD | inputFlags);
             }
             float posX = ImGui.getCursorPosX();
             float posY = ImGui.getCursorPosY();
@@ -146,7 +151,8 @@ public class PanelRenderer extends Renderer<Panel> {
             }
             Panel tooltip = component.getTooltip();
             if (hovered) {
-                if (topLevel && component.isScrollable()) {
+                // A panel that ignores mouse input is not scrolled with the wheel, so the host keeps the wheel
+                if (topLevel && component.isScrollable() && !ignoreMouseInput) {
                     ImGuiState.hoveringScrollableWindow = true;
                 }
                 if (tooltip != null) {
@@ -156,7 +162,7 @@ public class PanelRenderer extends Renderer<Panel> {
 
                     ImGui.beginTooltip();
                     // Nothing in a tooltip takes input, so nothing in it can take keyboard focus either
-                    render(tooltip, w, h, rendererProvider, bundleKeyResolver, false, false);
+                    render(tooltip, w, h, rendererProvider, bundleKeyResolver, false, false, ignoreMouseInput);
                     ImGui.endTooltip();
 
                     ImGui.popStyleVar(1);
@@ -166,33 +172,29 @@ public class PanelRenderer extends Renderer<Panel> {
             if (background != null) {
                 switch (background) {
                     case Background.MaskedImage maskedImage -> {
-                        int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
                         TextureData texture = rendererProvider.loadTexture(maskedImage.getImage(),
                                 maskedImage.getRedColor(), maskedImage.getGreenColor(), maskedImage.getBlueColor());
                         ImageMode imageMode = maskedImage.getImageMode();
                         ImGui.beginChild(id + "_bg", component.getWidth(w, h), component.getHeight(w, h), false,
-                                flags);
+                                FLAGS_CHILD | inputFlags);
                         rendererProvider.renderTexture(texture.id(), imageMode, component.getWidth(w, h),
                                 component.getHeight(w, h), texture.width(), texture.height());
                         ImGui.endChild();
                     }
                     case Background.Image image -> {
-                        int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
                         TextureData texture = rendererProvider.loadTexture(image.getImage());
                         ImageMode imageMode = image.getImageMode();
                         ImGui.beginChild(id + "_bg", component.getWidth(w, h), component.getHeight(w, h), false,
-                                flags);
+                                FLAGS_CHILD | inputFlags);
                         rendererProvider.renderTexture(texture.id(), imageMode, component.getWidth(w, h),
                                 component.getHeight(w, h), texture.width(), texture.height());
                         ImGui.endChild();
                     }
                     case Background.Color color -> {
-                        int flags = enableInput ?
-                                FLAGS_CHILD_WITH_BACKGROUND : (FLAGS_CHILD_WITH_BACKGROUND | ImGuiWindowFlags.NoInputs);
                         Color c = color.getColor();
                         ImGui.pushStyleColor(ImGuiCol.ChildBg, c.getR(), c.getG(), c.getB(), c.getA());
                         ImGui.beginChild(id + "_bg", component.getWidth(w, h), component.getHeight(w, h), false,
-                                flags);
+                                FLAGS_CHILD_WITH_BACKGROUND | inputFlags);
                         ImGui.dummy(component.getWidth(w, h), component.getHeight(w, h));
                         ImGui.popStyleColor(1);
                         ImGui.endChild();
@@ -208,8 +210,8 @@ public class PanelRenderer extends Renderer<Panel> {
             int paddingBottom = component.getPaddingBottom();
             int paddingLeft = component.getPaddingLeft();
             int paddingRight = component.getPaddingRight();
-            // A child window does not inherit its parent's NoInputs flag.
-            int contentFlags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
+            // A child window does not inherit its parent's NoInputs or NoMouseInputs flag.
+            int contentFlags = FLAGS_CHILD | inputFlags;
             ImGui.setCursorPos(posX + paddingLeft, posY + paddingTop);
             applyScrollRequest(component, imGuiId, frame);
             ImGui.beginChild(id + "_content", Math.max(width - (long) paddingLeft - paddingRight, 1),
@@ -220,7 +222,7 @@ public class PanelRenderer extends Renderer<Panel> {
             } else if (!component.getContent().isEmpty()) {
                 Component first = component.getContent().getFirst().apply(w, h);
                 rendererProvider.getRenderer(first).render(
-                        first, w, h, rendererProvider, bundleKeyResolver, false, enableInput);
+                        first, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
                 float offsetX = ImGui.getItemRectSizeX();
                 for (int i = 1; i < component.getContent().size(); ++i) {
                     if (component.getLayout() == Layout.HORIZONTAL) {
@@ -228,7 +230,7 @@ public class PanelRenderer extends Renderer<Panel> {
                     }
                     Component c = component.getContent().get(i).apply(w, h);
                     rendererProvider.getRenderer(c).render(
-                            c, w, h, rendererProvider, bundleKeyResolver, false, enableInput);
+                            c, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
                     offsetX += ImGui.getItemRectSize().x;
                 }
             }
@@ -254,17 +256,22 @@ public class PanelRenderer extends Renderer<Panel> {
 
     // Draws every component at the same position, each in a child window that sizes itself to the component. Dear
     // ImGui draws a window's own items below all of its child windows and gives the mouse to the child begun last,
-    // so a component covers the ones before it only when each of them has a window of its own.
+    // so a component covers the ones before it only when each of them has a window of its own. A layer, which has the
+    // size of its component, lets the mouse through exactly when that component does: a panel by its own setting, any
+    // other component by the setting of this panel.
     private void renderLayers(Panel component, String id, int w, int h, RendererProvider rendererProvider,
                               BundleKeyResolver bundleKeyResolver, boolean enableInput) {
-        int flags = enableInput ? FLAGS_LAYER : (FLAGS_LAYER | ImGuiWindowFlags.NoInputs);
+        boolean ignoreMouseInput = component.isIgnoreMouseInput();
         float posX = ImGui.getCursorPosX();
         float posY = ImGui.getCursorPosY();
         for (int i = 0; i < component.getContent().size(); ++i) {
             Component c = component.getContent().get(i).apply(w, h);
+            boolean layerIgnoresMouseInput = c instanceof Panel panel ? panel.isIgnoreMouseInput() : ignoreMouseInput;
             ImGui.setCursorPos(posX, posY);
-            ImGui.beginChild(id + "_layer_" + i, 0, 0, CHILD_FLAGS_LAYER, flags);
-            rendererProvider.getRenderer(c).render(c, w, h, rendererProvider, bundleKeyResolver, false, enableInput);
+            ImGui.beginChild(id + "_layer_" + i, 0, 0, CHILD_FLAGS_LAYER,
+                    FLAGS_LAYER | WindowInputFlags.of(enableInput, layerIgnoresMouseInput));
+            rendererProvider.getRenderer(c).render(
+                    c, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
             ImGui.endChild();
         }
     }

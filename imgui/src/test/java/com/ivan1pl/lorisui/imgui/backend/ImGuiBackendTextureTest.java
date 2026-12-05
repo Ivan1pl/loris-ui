@@ -409,7 +409,8 @@ class ImGuiBackendTextureTest {
     private static final class DrawnRenderer extends Renderer<Drawn> {
         @Override
         public void render(Drawn component, int w, int h, RendererProvider rendererProvider,
-                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                           boolean ignoreMouseInput) {
             component.action().run();
         }
     }
@@ -425,7 +426,8 @@ class ImGuiBackendTextureTest {
 
         @Override
         public void render(Unloader component, int w, int h, RendererProvider rendererProvider,
-                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                           boolean ignoreMouseInput) {
             backend.unloadTextures();
         }
     }
@@ -442,7 +444,8 @@ class ImGuiBackendTextureTest {
 
         @Override
         public void render(Nester component, int w, int h, RendererProvider rendererProvider,
-                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                           boolean ignoreMouseInput) {
             backend.render(w, h, List.of(), bundleKeyResolver);
             backend.unloadTextures();
         }

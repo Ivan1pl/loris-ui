@@ -14,7 +14,8 @@ public class TextInputRenderer extends Renderer<TextInput> {
 
     @Override
     public void render(TextInput component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         boolean enabled = component.isEnabled();
         TextInputStyle disabledStyle = enabled ? null : component.getDisabledStyle();
         TextInputStyle style = disabledStyle != null ? disabledStyle : component.getStyle();

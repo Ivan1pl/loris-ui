@@ -33,7 +33,8 @@ public class CanvasRenderer extends Renderer<Canvas> {
 
     @Override
     public void render(Canvas component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         Color background = component.getBackgroundColor();
         boolean interactive = enableInput && component.isEnabled();
         int flags = background != null ? FLAGS_CHILD_WITH_BACKGROUND : FLAGS_CHILD;
@@ -41,9 +42,7 @@ public class CanvasRenderer extends Renderer<Canvas> {
         if (!interactive) {
             flags |= ImGuiWindowFlags.NoScrollWithMouse;
         }
-        if (!enableInput) {
-            flags |= ImGuiWindowFlags.NoInputs;
-        }
+        flags |= WindowInputFlags.of(enableInput, ignoreMouseInput);
         int width = component.getWidth();
         int height = component.getHeight();
         if (background != null) {

@@ -17,15 +17,17 @@ public class TabbedPanelRenderer extends Renderer<TabbedPanel> {
 
     @Override
     public void render(TabbedPanel component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         String id = component + "_tabbed_panel";
-        int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
+        int flags = FLAGS_CHILD | WindowInputFlags.of(enableInput, ignoreMouseInput);
         ImGui.beginChild(id, component.getWidth(), component.getHeight(), false, flags);
         rendererProvider.getRenderer(component.getTabsPanel()).render(
-                component.getTabsPanel(), w, h, rendererProvider, bundleKeyResolver, false, enableInput);
+                component.getTabsPanel(), w, h, rendererProvider, bundleKeyResolver, false, enableInput,
+                ignoreMouseInput);
         Component contents = component.getTabsContents().get(component.getTabIndex()).get();
         rendererProvider.getRenderer(contents).render(
-                contents, w, h, rendererProvider, bundleKeyResolver, false, enableInput);
+                contents, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
         ImGui.endChild();
     }
 }

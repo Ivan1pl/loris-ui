@@ -184,6 +184,7 @@ class ImGuiLwjglGlfwGl3DisplayTest {
     private static final class NoOpRenderer extends Renderer<Text> {
         @Override
         public void render(Text component, int w, int h, RendererProvider rendererProvider,
-                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {}
+                           BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                           boolean ignoreMouseInput) {}
     }
 }

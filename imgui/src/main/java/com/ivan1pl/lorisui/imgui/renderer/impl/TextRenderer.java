@@ -25,16 +25,19 @@ public class TextRenderer extends Renderer<Text> {
 
     @Override
     public void render(Text component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         if (component.getFont() != null) {
-            ((ImGuiFont) component.getFont()).useFont(() -> doRender(component, w, bundleKeyResolver, enableInput));
+            ((ImGuiFont) component.getFont()).useFont(
+                    () -> doRender(component, w, bundleKeyResolver, enableInput, ignoreMouseInput));
         } else {
-            doRender(component, w, bundleKeyResolver, enableInput);
+            doRender(component, w, bundleKeyResolver, enableInput, ignoreMouseInput);
         }
     }
 
-    private void doRender(Text component, int w, BundleKeyResolver bundleKeyResolver, boolean enableInput) {
-        int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
+    private void doRender(Text component, int w, BundleKeyResolver bundleKeyResolver, boolean enableInput,
+                          boolean ignoreMouseInput) {
+        int flags = FLAGS_CHILD | WindowInputFlags.of(enableInput, ignoreMouseInput);
         int width = component.getWidth(w);
         List<String> blocks = fitText(component.getText(bundleKeyResolver), component.getWrapMode(), width);
         // The text is drawn below a vertical frame padding, like text aligned to a framed widget, and the same

@@ -329,8 +329,10 @@ public abstract sealed class ImGuiRenderer
     }
 
     /**
-     * Returns whether the pointer is over a scrollable top-level panel or an enabled canvas that takes mouse input.
-     * Hosts use this to decide whether a mouse wheel event scrolls the UI or belongs to the game.
+     * Returns whether the pointer is over a scrollable top-level panel or an enabled canvas, either of which takes
+     * mouse input. A panel that {@linkplain com.ivan1pl.lorisui.api.component.Panel#isIgnoreMouseInput() ignores mouse
+     * input} does not count, and neither does a canvas inside it. Hosts use this to decide whether a mouse wheel event
+     * scrolls the UI or belongs to the game.
      *
      * <p>The result describes the most recently rendered frame.
      *

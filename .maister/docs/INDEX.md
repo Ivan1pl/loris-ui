@@ -31,7 +31,7 @@ Language and toolchain versions, libraries and their dependency scopes, build, t
 Module layering, the `Backend` port and the ImGui backend's internals, the frame, input and teardown flows, the screen lifecycle, extension points and the known architectural concerns and accepted limitations. Read it before changing a module boundary, a frame step or a lifecycle rule.
 
 ### Manual Testing (`project/manual-testing.md`)
-Manual verification procedures for what can't be unit-tested: how to run the six examples (also all at once), the native lifecycle per backend, OpenGL ES under ANGLE, SDL_GPU, Vulkan, keyboard navigation and focusable components, the panel scroll position, the text wrap modes, the panel `NONE` layout, the canvas, the display scale, the aggregated Javadoc site, and the imgui-java upgrade checks. Read it before a release, after changing native or renderer code, and on every imgui-java upgrade.
+Manual verification procedures for what can't be unit-tested: how to run the six examples (also all at once), the native lifecycle per backend, OpenGL ES under ANGLE, SDL_GPU, Vulkan, keyboard navigation and focusable components, the panel scroll position, the text wrap modes, the panel `NONE` layout, panels that ignore mouse input, the canvas, the display scale, the aggregated Javadoc site, and the imgui-java upgrade checks. Read it before a release, after changing native or renderer code, and on every imgui-java upgrade.
 
 ---
 
@@ -96,7 +96,7 @@ Located in `.maister/docs/standards/components/`
 The nested `Builder` shape, dynamic `Supplier` properties, callbacks and their gated triggers, the enabled state with `disabledStyle`, and backend-consumed requests.
 
 #### Renderers and Styles (`standards/components/renderers-and-styles.md`)
-The renderer and style-applier shape, IDs, enabled and disabled drawing, push/pop balance, textures, cross-frame input state helpers, and keyboard-focus registration.
+The renderer and style-applier shape, IDs, enabled and disabled drawing, input and mouse-transparency window flags, push/pop balance, textures, cross-frame input state helpers, and keyboard-focus registration.
 
 ### Build Standards
 

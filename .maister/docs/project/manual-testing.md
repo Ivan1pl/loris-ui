@@ -209,6 +209,19 @@ On all six examples, on `ExampleScreen`'s "Tab 3":
 
 The panel `NONE` layout checks have not been verified yet (pending the first manual pass).
 
+## Panels That Ignore Mouse Input
+
+What this covers: `Panel.ignoreMouseInput` against a real Dear ImGui context: the mouse passing through a panel that ignores it, a nested button inside it still taking the mouse, and the wheel and the keyboard over it.
+
+On all six examples, on `ExampleScreen`'s "Tab 3", where the tinted overlay over the whole layered area ignores mouse input and holds the "-" button:
+
+1. The right half of the "+" button, under the overlay, shows its hover look under the pointer, counts one hover ("Hovers: n"), and a click on it raises the progress, as in the [panel `NONE` layout checks](#panel-none-layout) (2).
+2. The "-" button shows its hover look under the pointer, counts one hover, and a click on it lowers the progress in both progress bars and both percentages.
+3. The wheel over the overlay, also over the "-" button, scrolls the tab's content.
+4. Tab reaches the "-" button, which shows its focus look, and the activation key lowers the progress.
+
+The checks of panels that ignore mouse input have not been verified yet (pending the first manual pass).
+
 ## Canvas
 
 What this covers: `CanvasRenderer` (hit-testing, `itemHoverable`, the wheel-consuming child), the native canvas texture paths of the four backends (create, partial update, GL state restore, SDL_GPU and Vulkan uploads, eviction and release) and the wheel withholding in the hosts (see [Not Covered](#not-covered-by-the-examples)).
@@ -275,6 +288,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 15. Re-check the text measuring assumptions of `TextMetrics`: `ImGui::CalcTextSize` sums each character's advance per line (`\n` ends a line, `\r` is skipped, a last line counts only with width or as the only line) and rounds the width up with `IM_TRUNC(x + 0.99999f)`; imgui-java passes strings as modified UTF-8, which Dear ImGui decodes to U+FFFD for a NUL and for each surrogate; with a renderer backend without `RendererHasTextures` the atlas preloads the glyph ranges, the tab, the fallback and the ellipsis glyphs and is locked during frames, so any other character is drawn with the fallback advance; the font size is the load size (no style or window font scale is set). Then compare `ImGuiFont.measureX` and `measureY` with `ImGui.calcTextSize` under the pushed font inside a frame, for multi-line, accented, CJK, emoji and tab text.
 16. Re-check the display scale assumptions: the SDL3 and GLFW platform backends set `DisplaySize` and `DisplayFramebufferScale` in every `newFrame`; the SDL3 backend takes mouse positions only from `SDL_EVENT_MOUSE_MOTION` events (its global-mouse fallback is not ported, and button and wheel positions are ignored); the GLFW backend takes them only from the cursor position callback, the position it restores on cursor enter and its own `glfwGetCursorPos` poll while the cursor is outside the focused window; every renderer backend (also the GLES3 and Vulkan ports) sizes the framebuffer as the truncated `DisplaySize * FramebufferScale` and scales clip rectangles by `FramebufferScale`; `ImFontConfig.RasterizerDensity` is honored without `RendererHasTextures` and leaves the glyph advances unchanged. Then re-run the [display scale checks](#display-scale).
 17. Re-check the input cancel and commit assumptions: `clearActiveID()` called after an input's widget does not make Dear ImGui re-apply the abandoned text in the next frame (the input is still the last item when its active ID is cleared, so it is not reported as deactivated, and `InputTextEx`'s deactivation re-apply does not run); an active input reports an edit exactly when its text differs from the buffer passed in, compared before it deactivates at the end of the widget call (so the Enter and Escape frames still compare). Then re-run focusable-components checks (14.4) and (14.7).
+18. Re-check the mouse transparency assumptions: the hovered window is found by testing each window, child windows included, on its own and skipping those with `NoMouseInputs`, so a child without the flag is hovered inside a parent with it; `IsWindowHovered(ChildWindows)` follows the parent chain whatever the flags; `WantCaptureMouse` is false while no window is hovered and no button is held. Then re-run the [checks of panels that ignore mouse input](#panels-that-ignore-mouse-input).
 
 ## Not Covered by the Examples
 

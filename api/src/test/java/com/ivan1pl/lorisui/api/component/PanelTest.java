@@ -45,6 +45,7 @@ class PanelTest {
                 () -> Assertions.assertTrue(panel.isOpen()),
                 () -> Assertions.assertEquals(Layout.VERTICAL, panel.getLayout()),
                 () -> Assertions.assertTrue(panel.isScrollable()),
+                () -> Assertions.assertFalse(panel.isIgnoreMouseInput()),
                 () -> Assertions.assertNull(panel.getBackground()),
                 () -> Assertions.assertNull(panel.getTooltip()),
                 () -> Assertions.assertEquals(0, panel.getX(800, 600)),
@@ -61,6 +62,18 @@ class PanelTest {
         for (Layout layout : Layout.values()) {
             for (Panel panel : buildEachType(builder -> builder.layout(layout))) {
                 checks.add(() -> Assertions.assertEquals(layout, panel.getLayout(), panel.getId()));
+            }
+        }
+
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    void shouldKeepIgnoreMouseInputForEachPanelTypeWhenSet() {
+        List<Executable> checks = new ArrayList<>();
+        for (boolean ignoreMouseInput : new boolean[] {true, false}) {
+            for (Panel panel : buildEachType(builder -> builder.ignoreMouseInput(ignoreMouseInput))) {
+                checks.add(() -> Assertions.assertEquals(ignoreMouseInput, panel.isIgnoreMouseInput(), panel.getId()));
             }
         }
 

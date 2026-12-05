@@ -19,9 +19,10 @@ public class ImageRenderer extends Renderer<Image> {
 
     @Override
     public void render(Image component, int w, int h, RendererProvider rendererProvider,
-                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput) {
+                       BundleKeyResolver bundleKeyResolver, boolean topLevel, boolean enableInput,
+                       boolean ignoreMouseInput) {
         try {
-            int flags = enableInput ? FLAGS_CHILD : (FLAGS_CHILD | ImGuiWindowFlags.NoInputs);
+            int flags = FLAGS_CHILD | WindowInputFlags.of(enableInput, ignoreMouseInput);
             String id = component.toString() + "_img";
             ImGui.beginChild(id, component.getWidth(), component.getHeight(), false, flags);
             TextureData texture = rendererProvider.loadTexture(component.getImage());

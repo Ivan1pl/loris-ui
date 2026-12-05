@@ -27,10 +27,10 @@ public class Popup extends Panel {
     private Popup(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                   IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
                   List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
-                  boolean scrollable, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
-                  HoverAction hoverAction, Consumer<Boolean> openSetter) {
-        super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable, paddingTop,
-                paddingBottom, paddingLeft, paddingRight, hoverAction);
+                  boolean scrollable, boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft,
+                  int paddingRight, HoverAction hoverAction, Consumer<Boolean> openSetter) {
+        super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
+                ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction);
         this.openSetter = openSetter;
     }
 
@@ -134,9 +134,10 @@ public class Popup extends Panel {
         @Override
         public Popup build() {
             return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
-                            paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction) ->
+                            ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction) ->
                     new Popup(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollable,
-                            paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction, openSetter));
+                            ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction,
+                            openSetter));
         }
     }
 }
