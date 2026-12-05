@@ -1,0 +1,46 @@
+name: Publish Javadoc
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The full history and branches are needed for the ancestry check below
+          fetch-depth: 0
+      # A tag is not tied to a branch, so tags outside master are rejected here
+      - name: Require the commit to be on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :javadocs:aggregateJavadocs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: javadocs/build/javadocs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -75,7 +75,7 @@ None. LorisUI is a client-side UI library.
 None.
 
 ### CI/CD
-None yet (see the roadmap, Phase 1).
+GitHub Actions publishes the aggregated Javadoc site to GitHub Pages (`.github/workflows/javadoc.yml`) when a `v*` tag on `master` is pushed, or when the workflow is run by hand. Each run replaces the previous site. There is no build or test CI yet (see the roadmap, Phase 1).
 
 ### Distribution
 `api`, `imgui`, `imgui-gles3`, `imgui-vulkan`, `jme3` and `lwjgl` apply `maven-publish`, configured once by a root `plugins.withId('maven-publish')` hook: one `maven` publication from `components.java` with sources and Javadoc jars, and a POM with the module's name and description (each library sets `description` and `ext.pomName`, both required; see `standards/build/gradle.md`) plus the shared url (`https://github.com/Ivan1pl/loris-ui`), developer and scm, and exactly one license from the module's `ext.license` (Apache-2.0 by default, MIT for `imgui-gles3` and `imgui-vulkan`); the same hook packages that license's file as `META-INF/LICENSE` into the module's jar and sources jar. With `-Psign` the hook also signs the publication with the local `gpg` command, so a signed publish needs the maintainer's key and `gpg-agent` asks for its passphrase (see `standards/build/gradle.md`, Signing). `loris-ui-imgui` depends on the two port artifacts with `implementation`, so they are runtime-scope dependencies in its POM. No repository is configured, so `./gradlew publishToMavenLocal` publishes to the local Maven repository only; `examples` is not published. Remote publishing (Maven Central or GitHub Packages) is planned (see the roadmap, Phase 3).
