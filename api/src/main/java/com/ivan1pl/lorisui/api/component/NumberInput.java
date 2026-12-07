@@ -12,8 +12,9 @@ import java.util.function.Supplier;
  * <p>
  * The field is bound to the application state through a getter and a setter. It displays the value returned by the
  * getter, and passes edited text to {@link #validateInput(String)}, which parses it, clamps it to the minimum and
- * maximum values and hands the result to the setter. Ending the editing with Enter submits the input field, as
- * described for {@link Builder#submitAction(Runnable)}.
+ * maximum values and hands the result to the setter. Each change the user makes to the text is reported to the edit
+ * action before the text is committed, as described for {@link Builder#editAction(EditAction)}. Ending the editing
+ * with Enter submits the input field, as described for {@link Builder#submitAction(Runnable)}.
  * <p>
  * A disabled input field is drawn dimmed, with its {@linkplain #getDisabledStyle() disabled style} when one is
  * set. It ignores pointer and keyboard input and is skipped by keyboard navigation; an input field that is
@@ -33,14 +34,15 @@ public class NumberInput implements Focusable {
     private final TextInputStyle style;
     private final Supplier<Boolean> enabled;
     private final TextInputStyle disabledStyle;
+    private final EditAction editAction;
     private final Runnable submitAction;
     private final FocusAction focusAction;
     private final FocusState focusState = new FocusState();
 
     private NumberInput(Supplier<Integer> minValue, Supplier<Integer> maxValue, Supplier<Integer> valueGetter,
                         Consumer<Integer> valueSetter, int width, Font font, TextInputStyle style,
-                        Supplier<Boolean> enabled, TextInputStyle disabledStyle, Runnable submitAction,
-                        FocusAction focusAction) {
+                        Supplier<Boolean> enabled, TextInputStyle disabledStyle, EditAction editAction,
+                        Runnable submitAction, FocusAction focusAction) {
         this.minValue = minValue;
         this.maxValue = maxValue;
         this.valueGetter = valueGetter;
@@ -50,6 +52,7 @@ public class NumberInput implements Focusable {
         this.style = style;
         this.enabled = enabled;
         this.disabledStyle = disabledStyle;
+        this.editAction = editAction;
         this.submitAction = submitAction;
         this.focusAction = focusAction;
     }
@@ -142,6 +145,22 @@ public class NumberInput implements Focusable {
     }
 
     /**
+     * Runs the input field's edit action if the input field is currently {@link #isEnabled() enabled}; does nothing
+     * otherwise. Backends call this when the text shown in the input field changes as described for
+     * {@link Builder#editAction(EditAction)}. Applications may call it on the host's UI thread to run the edit action;
+     * it changes neither the text shown in the input field nor the bound value.
+     *
+     * @param text the text the input field shows, neither parsed nor committed; must not be null
+     * @throws NullPointerException if {@code text} is {@code null}
+     */
+    public void edit(String text) {
+        Objects.requireNonNull(text, "text");
+        if (isEnabled()) {
+            editAction.edit(text);
+        }
+    }
+
+    /**
      * Runs the input field's submit action if the input field is currently {@link #isEnabled() enabled}; does nothing
      * otherwise. Backends call this when the user submits the input field as described for
      * {@link Builder#submitAction(Runnable)}, after committing the edited text. Applications may call it on the host's
@@ -183,12 +202,27 @@ public class NumberInput implements Focusable {
     }
 
     /**
+     * Action run when the user changes the text of an enabled number input. Set it with
+     * {@link Builder#editAction(EditAction)}.
+     */
+    @FunctionalInterface
+    public interface EditAction {
+        /**
+         * Handles a change of the text shown in the input field.
+         *
+         * @param text the text the input field shows, neither parsed nor committed, so it may be empty, not a valid
+         *             integer or outside the minimum and maximum values; never {@code null}
+         */
+        void edit(String text);
+    }
+
+    /**
      * Builder for {@link NumberInput}, obtained from {@link NumberInput#builder()}.
      * <p>
      * The value bindings are required: call {@link #value(Supplier, Consumer)} before {@link #build()}. Unless set,
      * the minimum value is 0, the maximum value is {@link Integer#MAX_VALUE}, the width, font and style keep the
-     * toolkit defaults, the input field is enabled and has no disabled style, and submitting or a change of the focus
-     * does nothing.
+     * toolkit defaults, the input field is enabled and has no disabled style, and editing, submitting or a change of
+     * the focus does nothing.
      */
     public static class Builder {
         private Supplier<Integer> minValue = () -> 0;
@@ -200,6 +234,7 @@ public class NumberInput implements Focusable {
         private TextInputStyle style = TextInputStyle.builder().build();
         private Supplier<Boolean> enabled = () -> true;
         private TextInputStyle disabledStyle = null;
+        private EditAction editAction = _ -> {};
         private Runnable submitAction = () -> {};
         private FocusAction focusAction = _ -> {};
 
@@ -339,6 +374,24 @@ public class NumberInput implements Focusable {
         }
 
         /**
+         * Sets the action run with the text shown in the enabled input field each time the user changes that text.
+         * The text is passed as the user entered it: it is not parsed or clamped to the minimum and maximum values,
+         * and it is not committed, which {@link NumberInput#validateInput(String)} does when the editing ends. The
+         * action also runs, with the text the input field shows then, when the editing is canceled and when committing
+         * clamps the value or ignores text that is not a valid integer. It does not run when only the bound value
+         * changes. It runs on the host's UI thread. An exception thrown by the action propagates to the caller of the
+         * host's render call. By default editing does nothing.
+         *
+         * @param editAction the edit action; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code editAction} is {@code null}
+         */
+        public Builder editAction(EditAction editAction) {
+            this.editAction = Objects.requireNonNull(editAction, "editAction");
+            return this;
+        }
+
+        /**
          * Sets the action run when the user ends the editing of the enabled input field with Enter, or Enter on the
          * numeric keypad, also while holding Shift or Ctrl, and also when the key repeats while held. Enter with Alt or
          * Super never submits the input field, and neither does Space. The action also runs when the text was not
@@ -382,7 +435,7 @@ public class NumberInput implements Focusable {
         public NumberInput build() {
             return new NumberInput(minValue, maxValue, Objects.requireNonNull(valueGetter, "valueGetter"),
                     Objects.requireNonNull(valueSetter, "valueSetter"), width, font, style, enabled, disabledStyle,
-                    submitAction, focusAction);
+                    editAction, submitAction, focusAction);
         }
     }
 }

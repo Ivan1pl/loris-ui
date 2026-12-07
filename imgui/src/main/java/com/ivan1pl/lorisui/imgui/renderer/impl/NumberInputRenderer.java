@@ -35,13 +35,23 @@ public class NumberInputRenderer extends Renderer<NumberInput> {
     private void doRender(NumberInput component, boolean enableInput, boolean enabled) {
         ImGui.pushItemWidth(component.getWidth());
         try {
-            ImString imString = new ImString(component.getValue());
+            String value = component.getValue();
+            ImString imString = new ImString(value);
             imString.inputData.isResizable = true;
             InputTextResult result = InputKeyboardFocus.inputText(component, imString,
                     ImGuiInputTextFlags.CharsDecimal, enableInput, enabled);
-            String value = editTracker.update(component, imString.get(), result);
-            if (value != null) {
-                component.validateInput(value);
+            InputEdit edit = editTracker.update(component, value, imString.get(), result);
+            if (edit.edited() != null) {
+                component.edit(edit.edited());
+            }
+            if (edit.committed() != null) {
+                component.validateInput(edit.committed());
+                // The committed text is the last one passed to the edit action, so when the commit changed or
+                // rejected it, the edit action gets the text the input shows instead
+                String committedValue = component.getValue();
+                if (!committedValue.equals(edit.committed())) {
+                    component.edit(committedValue);
+                }
             }
             if (result.submitted()) {
                 component.submit();

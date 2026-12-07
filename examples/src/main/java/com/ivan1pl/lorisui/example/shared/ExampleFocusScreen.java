@@ -47,6 +47,7 @@ public class ExampleFocusScreen extends LorisScreen {
     private String modalInputContent = "Modal input";
     private String disabledTextInputContent = "Disabled input";
     private int disabledNumberInputContent = 2;
+    private String lastEdited = "";
     private String lastSubmitted = "";
     private boolean modalOpen;
     private boolean widgetsEnabled;
@@ -64,6 +65,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .style(ExampleScreen.TEXT_INPUT_STYLE)
                 .maxLength(30)
                 .value(() -> textInputContent, v -> textInputContent = v)
+                .editAction(text -> lastEdited = "text input: " + text)
                 .submitAction(() -> lastSubmitted = "text input: " + textInputContent)
                 .build();
         this.numberInput = NumberInput.builder()
@@ -73,6 +75,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .minValue(0)
                 .maxValue(99)
                 .value(() -> numberInputContent, v -> numberInputContent = v)
+                .editAction(text -> lastEdited = "number input: " + text)
                 .submitAction(() -> lastSubmitted = "number input: " + numberInputContent)
                 .build();
         this.modalInput = TextInput.builder()
@@ -81,6 +84,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .style(ExampleScreen.TEXT_INPUT_STYLE)
                 .maxLength(30)
                 .value(() -> modalInputContent, v -> modalInputContent = v)
+                .editAction(text -> lastEdited = "modal input: " + text)
                 .submitAction(() -> {
                     lastSubmitted = "modal input: " + modalInputContent;
                     modalOpen = false;
@@ -94,6 +98,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .enabled(this::widgetsEnabled)
                 .maxLength(30)
                 .value(() -> disabledTextInputContent, v -> disabledTextInputContent = v)
+                .editAction(text -> lastEdited = "disabled text input: " + text)
                 .submitAction(() -> lastSubmitted = "disabled text input: " + disabledTextInputContent)
                 .build();
         // No disabled style, so the normal style is drawn dimmed
@@ -105,6 +110,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .minValue(0)
                 .maxValue(99)
                 .value(() -> disabledNumberInputContent, v -> disabledNumberInputContent = v)
+                .editAction(text -> lastEdited = "disabled number input: " + text)
                 .submitAction(() -> lastSubmitted = "disabled number input: " + disabledNumberInputContent)
                 .build();
         this.disabledComboBox = ComboBox.builder(String.class)
@@ -153,8 +159,8 @@ public class ExampleFocusScreen extends LorisScreen {
                 new FocusTarget("focus modal", focusModalButton),
                 new FocusTarget("focus hidden tab", focusHiddenTabButton));
         this.panel = Panel.panelBuilder("focus_panel")
-                .size(600, 400)
-                .position((w, _) -> w / 2 - 300, (_, h) -> h / 2 - 200)
+                .size(600, 430)
+                .position((w, _) -> w / 2 - 300, (_, h) -> h / 2 - 215)
                 .layout(Layout.VERTICAL)
                 .padding(15)
                 .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_PANEL_BG)
@@ -256,6 +262,13 @@ public class ExampleFocusScreen extends LorisScreen {
                         .localizedText("global.focused")
                         .append(" ")
                         .append(this::focusedNames)
+                        .build())
+                .addContent(Text.builder()
+                        .width(570)
+                        .font(font)
+                        .localizedText("global.edited")
+                        .append(" ")
+                        .append(() -> lastEdited)
                         .build())
                 .addContent(Text.builder()
                         .width(570)

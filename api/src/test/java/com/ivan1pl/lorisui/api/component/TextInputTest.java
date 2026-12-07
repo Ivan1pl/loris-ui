@@ -76,7 +76,7 @@ class TextInputTest {
     }
 
     @Test
-    void shouldRejectNullBindingMaxLengthStyleAndSubmitActionAtSetter() {
+    void shouldRejectNullBindingMaxLengthStyleEditAndSubmitActionAtSetter() {
         Consumer<String> setter = mockSetter();
         TextInput.Builder builder = TextInput.builder();
 
@@ -85,6 +85,7 @@ class TextInputTest {
                 () -> assertNullPointer("setter", () -> builder.value(() -> "", null)),
                 () -> assertNullPointer("maxLength", () -> builder.maxLength((Supplier<Integer>) null)),
                 () -> assertNullPointer("style", () -> builder.style(null)),
+                () -> assertNullPointer("editAction", () -> builder.editAction(null)),
                 () -> assertNullPointer("submitAction", () -> builder.submitAction(null)));
     }
 
@@ -184,6 +185,61 @@ class TextInputTest {
                 () -> Assertions.assertTrue(stamp - before >= 0 && after - stamp >= 0),
                 () -> Assertions.assertFalse(input.requestsFocus()),
                 () -> Assertions.assertEquals(stamp, input.getFocusRequestTime()));
+    }
+
+    @Test
+    void shouldRunEditActionWithTextWhenEditedWhileEnabled() {
+        TextInput.EditAction action = Mockito.mock(TextInput.EditAction.class);
+        Consumer<String> setter = mockSetter();
+        TextInput input = TextInput.builder()
+                .value(() -> "", setter)
+                .editAction(action)
+                .build();
+
+        input.edit("abc");
+
+        Mockito.verify(action, Mockito.times(1)).edit("abc");
+        Mockito.verifyNoInteractions(setter);
+    }
+
+    @Test
+    void shouldReadEnabledSupplierWhenEdited() {
+        AtomicBoolean enabled = new AtomicBoolean(true);
+        TextInput.EditAction action = Mockito.mock(TextInput.EditAction.class);
+        TextInput input = TextInput.builder()
+                .value(() -> "", mockSetter())
+                .enabled(enabled::get)
+                .editAction(action)
+                .build();
+
+        input.edit("1");
+        enabled.set(false);
+        input.edit("2");
+
+        Mockito.verify(action, Mockito.times(1)).edit("1");
+        Mockito.verifyNoMoreInteractions(action);
+    }
+
+    @Test
+    void shouldRejectNullTextWhenEditedAlsoWhileDisabled() {
+        TextInput.EditAction action = Mockito.mock(TextInput.EditAction.class);
+        TextInput input = TextInput.builder()
+                .value(() -> "", mockSetter())
+                .enabled(false)
+                .editAction(action)
+                .build();
+
+        assertNullPointer("text", () -> input.edit(null));
+        Mockito.verifyNoInteractions(action);
+    }
+
+    @Test
+    void shouldDoNothingWhenEditedWithDefaultAction() {
+        TextInput input = TextInput.builder()
+                .value(() -> "", mockSetter())
+                .build();
+
+        Assertions.assertDoesNotThrow(() -> input.edit("1"));
     }
 
     @Test
