@@ -62,9 +62,9 @@ None. LorisUI is a client-side UI library.
 ## Build Tools & Package Management
 - **Gradle 9.6.0** (wrapper committed)
 - Multi-project build: `:api` → `loris-ui-api`, `:imgui` → `loris-ui-imgui`, `:imgui-gles3` → `loris-ui-imgui-gles3`, `:imgui-vulkan` → `loris-ui-imgui-vulkan`, `:jme3` → `loris-ui-jme3`, `:lwjgl` → `loris-ui-lwjgl`, `:examples`, `:javadocs`
-- Plugins: `java-library` then `maven-publish` (library modules, in that order), `java` (examples), `base` (javadocs), `checkstyle` (every Java project) and `signing` (library modules, only with `-Psign`), both applied from root `allprojects`; the root project applies no plugin and has no sources
+- Plugins: `java-library` then `maven-publish` (library modules, in that order), `java` (examples), `base` (javadocs), `checkstyle` (every Java project), `com.gradleup.nmcp` (library modules) and `signing` (library modules, only with `-Psign`), all three applied from root `allprojects`; the root project has no sources and applies only `com.gradleup.nmcp.aggregation` **1.6.2**, which uploads the libraries to Maven Central
 - Repositories: `mavenCentral()` only
-- Group `com.ivan1pl.loris-ui`, version `1.0-SNAPSHOT`
+- Group `com.ivan1pl.loris-ui`, version `1.0.0`
 - Shared versions are set as root `ext` properties (`jmonkeyVersion`, `lwjglVersion`, `mockitoVersion`, `imguiVersion`, `checkstyleVersion`) and referenced as `rootProject.ext.<name>`. There is no version catalog.
 - Root `allprojects` also sets the Java 25 toolchain, Checkstyle, the JUnit Platform, publishing, signing and the Javadoc gate through lazy hooks (`plugins.withId('java')`, `plugins.withId('maven-publish')`, `tasks.withType(Test).configureEach`)
 - Running the examples: six `JavaExec` tasks in the `application` group, registered from one shared example list, on the Java 25 toolchain, passing `--enable-native-access=ALL-UNNAMED`: `./gradlew :examples:runJme3Example` (jME's default renderer, OpenGL ES 3 through ANGLE), `:examples:runJme3Gl3Example` (jME's OpenGL 3.3 renderer), `:examples:runLwjglSdlGl3Example`, `:examples:runLwjglGlfwGl3Example`, `:examples:runLwjglSdlGpuExample` and `:examples:runLwjglSdlVulkanExample`. `runLwjglSdlGpuExample` and `runLwjglSdlVulkanExample` pass the `lorisui.example.gpuDebug` system property through, so `-Dlorisui.example.gpuDebug=true` creates the SDL_GPU device in debug mode or enables the Vulkan validation layer (Vulkan SDK). `./gradlew :examples:runAllExamples` (also in `application`) runs all six in parallel, each in its own JVM on the same toolchain, with the same JVM argument and gpuDebug passed to the SDL_GPU and Vulkan ones, and its own LWJGL natives folder in `build/tmp/runAllExamples`, deleted when the example exits; it fails after all have exited, naming each failed example. On macOS the SDL- and GLFW-based examples may need `-XstartOnFirstThread`, which the tasks don't pass.
@@ -78,7 +78,7 @@ None.
 GitHub Actions publishes the aggregated Javadoc site to GitHub Pages (`.github/workflows/javadoc.yml`) when a `v*` tag on `master` is pushed, or when the workflow is run by hand. Each run replaces the previous site. There is no build or test CI yet (see the roadmap, Phase 1).
 
 ### Distribution
-`api`, `imgui`, `imgui-gles3`, `imgui-vulkan`, `jme3` and `lwjgl` apply `maven-publish`, configured once by a root `plugins.withId('maven-publish')` hook: one `maven` publication from `components.java` with sources and Javadoc jars, and a POM with the module's name and description (each library sets `description` and `ext.pomName`, both required; see `standards/build/gradle.md`) plus the shared url (`https://github.com/Ivan1pl/loris-ui`), developer and scm, and exactly one license from the module's `ext.license` (Apache-2.0 by default, MIT for `imgui-gles3` and `imgui-vulkan`); the same hook packages that license's file as `META-INF/LICENSE` into the module's jar and sources jar. With `-Psign` the hook also signs the publication with the local `gpg` command, so a signed publish needs the maintainer's key and `gpg-agent` asks for its passphrase (see `standards/build/gradle.md`, Signing). `loris-ui-imgui` depends on the two port artifacts with `implementation`, so they are runtime-scope dependencies in its POM. No repository is configured, so `./gradlew publishToMavenLocal` publishes to the local Maven repository only; `examples` is not published. Remote publishing (Maven Central or GitHub Packages) is planned (see the roadmap, Phase 3).
+`api`, `imgui`, `imgui-gles3`, `imgui-vulkan`, `jme3` and `lwjgl` apply `maven-publish`, configured once by a root `plugins.withId('maven-publish')` hook: one `maven` publication from `components.java` with sources and Javadoc jars, and a POM with the module's name and description (each library sets `description` and `ext.pomName`, both required; see `standards/build/gradle.md`) plus the shared url (`https://github.com/Ivan1pl/loris-ui`), developer and scm, and exactly one license from the module's `ext.license` (Apache-2.0 by default, MIT for `imgui-gles3` and `imgui-vulkan`); the same hook packages that license's file as `META-INF/LICENSE` into the module's jar and sources jar. With `-Psign` the hook also signs the publication with the local `gpg` command, so a signed publish needs the maintainer's key and `gpg-agent` asks for its passphrase (see `standards/build/gradle.md`, Signing). `loris-ui-imgui` depends on the two port artifacts with `implementation`, so they are runtime-scope dependencies in its POM. The libraries are released to Maven Central: `./gradlew publishAggregationToCentralPortal -Psign` uploads all six as one deployment through the Central Portal, which validates it and waits for a manual "Publish" (see `standards/build/gradle.md`, Maven Central); the upload needs the maintainer's Central Portal user token in the Gradle properties `centralPortalUsername` and `centralPortalPassword`. `./gradlew publishToMavenLocal` installs them into the local Maven repository; `examples` is not published.
 
 ### Javadoc
 Every exported package of `lorisui.api`, `lorisui.imgui` and `lorisui.lwjgl`, and the `jme3` package, has user-facing Javadoc, a `package-info.java`, and (for the three named modules) a module doc comment. The port modules `lorisui.imgui.gles3` and `lorisui.imgui.vulkan` have a module doc comment and a `package-info.java` for their qualified-exported package. The `imgui` `javadoc` task excludes `**/impl/**`, and each port module's excludes its package, all passing the main source directories as `-sourcepath`, so the generated docs contain only the exported packages (for a port module, the module page only). The `javadoc` task of every library runs with `-Xdoclint:all -Werror`. `assemble` runs it through the Javadoc jar, so `./gradlew build` and `publishToMavenLocal` fail on any Javadoc warning, and `check` depends on it, so a standalone `./gradlew check` does too; `examples` has no Javadoc gate.
@@ -102,8 +102,8 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 
 | Dependency | Version | Module | Scope |
 |---|---|---|---|
-| `loris-ui-imgui-gles3`, `loris-ui-imgui-vulkan` (project; MIT) | 1.0-SNAPSHOT | imgui | implementation |
-| `loris-ui-api` (project) | 1.0-SNAPSHOT | imgui-vulkan | implementation |
+| `loris-ui-imgui-gles3`, `loris-ui-imgui-vulkan` (project; MIT) | 1.0.0 | imgui | implementation |
+| `loris-ui-api` (project) | 1.0.0 | imgui-vulkan | implementation |
 | `io.github.spair:imgui-java-app` | 1.92.7.1 (runtime: `[1.92.7.1,1.93)`, prefer 1.92.7.1) | imgui / imgui-gles3, imgui-vulkan | compileOnly + runtimeOnly / compileOnly |
 | `org.lwjgl:lwjgl-stb` (+ natives) | 3.4.3 | imgui | implementation / runtimeOnly |
 | `org.lwjgl:lwjgl-sdl` | 3.4.3 | imgui | compileOnly |
@@ -118,13 +118,14 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 | `org.jmonkeyengine:jme3-desktop` | 3.10.0-stable | examples | implementation |
 | `org.junit:junit-bom` | 6.0.0 | all but imgui-gles3 | test |
 | `com.puppycrawl.tools:checkstyle` | 14.3.0 | all (Gradle `checkstyle` plugin) | build tool |
+| `com.gradleup.nmcp.aggregation`, `com.gradleup.nmcp` (Gradle plugins) | 1.6.2 | root / library modules | build tool |
 | `org.mockito:mockito-core` | 5.24.0 | api | test (+ `mockitoAgent` javaagent) |
 
 **`loris-ui-api` has no external dependencies, and this is a firm architectural constraint.**
 
 ## Version Management
-- Library versions: root `build.gradle` `ext` block plus inline coordinates
-- Project version: `allprojects { version = '1.0-SNAPSHOT' }`
+- Library versions: root `build.gradle` `ext` block plus inline coordinates; the nmcp plugin version in the root `plugins` block
+- Project version: `allprojects { version = '1.0.0' }`
 - Java: latest LTS (currently 25). Upgrade when the next LTS ships (expected: Java 29).
 
 ---

@@ -12,7 +12,7 @@ project(":foo").name = "loris-ui-foo"
 ```
 
 ### Plugins per Module Type
-Library modules apply `java-library` and then `maven-publish`, in that order: the root publishing hook runs when `maven-publish` is applied and needs the `java` extension and `components.java`, which `java-library` creates. The non-published demo module applies only `java`, and `javadocs`, which has no Java sources, only `base`. The root project has no sources and applies no plugin (root `allprojects` applies `checkstyle` to every Java project and, with `-Psign`, `signing` to every library module).
+Library modules apply `java-library` and then `maven-publish`, in that order: the root publishing hook runs when `maven-publish` is applied and needs the `java` extension and `components.java`, which `java-library` creates. The non-published demo module applies only `java`, and `javadocs`, which has no Java sources, only `base`. The root project has no sources and applies only `com.gradleup.nmcp.aggregation` (see Maven Central). Root `allprojects` applies `checkstyle` to every Java project, and `com.gradleup.nmcp` and, with `-Psign`, `signing` to every library module.
 
 ### Shared Configuration in `allprojects`
 Group (`com.ivan1pl.loris-ui`), version, repositories (`mavenCentral()` only), the Java toolchain, Checkstyle, the JUnit Platform, the publishing configuration (see Publishing), signing (see Signing) and the Javadoc gate (see Javadoc Gate) are set once in root `allprojects`. Subprojects must not redeclare them.
@@ -65,8 +65,8 @@ tasks.named('check') {
 }
 ```
 
-### Publishing (Local Only)
-The root `plugins.withId('maven-publish')` hook configures publishing for every library module: sources and Javadoc jars (`java { withSourcesJar(); withJavadocJar() }`), one `maven` publication `from components.java`, the shared POM metadata (url, developer, scm) and each module's single license (see License per Subproject). No `repositories` are configured, so artifacts are published only with `./gradlew publishToMavenLocal`; `examples` is not published.
+### Publishing
+The root `plugins.withId('maven-publish')` hook configures publishing for every library module: sources and Javadoc jars (`java { withSourcesJar(); withJavadocJar() }`), one `maven` publication `from components.java`, the shared POM metadata (url, developer, scm) and each module's single license (see License per Subproject). No `repositories` are configured: `./gradlew publishToMavenLocal` installs the artifacts locally and releases go to Maven Central (see Maven Central); `examples` is not published.
 
 Each library module sets its own POM name and description in its `build.gradle`, after the `plugins` block. Both are required; a module missing either fails POM generation with a `GradleException` naming the module. A string wrapped to stay within 120 columns ends the line with the `+` and continues with an 8-space indent, because a line starting with `+` is parsed as a new statement with a unary plus.
 
@@ -77,6 +77,18 @@ ext.pomName = 'LorisUI API'
 ```
 
 The hook runs when `maven-publish` is applied, before the rest of the module's script has set these values, so per-module values are read through providers evaluated when the POM is generated. Inside `pom {}`, qualify every project property with `project.` (`project.provider`, `project.ext.pomName`, `project.description`): a bare `ext` or `description` there binds to the POM object, not the project.
+
+### Maven Central
+Releases are uploaded to Maven Central through the Central Portal by the `com.gradleup.nmcp` plugins, which upload the existing `maven` publications and configure none of their own. The root project applies `com.gradleup.nmcp.aggregation`, the only place that sets the plugin version, and adds every subproject to its `nmcpAggregation` configuration; the root `plugins.withId('maven-publish')` hook applies `com.gradleup.nmcp`. A new library therefore needs no registration, and projects without `maven-publish` are ignored.
+
+```
+./gradlew publishAggregationToCentralPortal -Psign
+```
+
+- The task uploads all libraries as one deployment. `-Psign` is required, because Central rejects unsigned files, and so is a version that does not end in `-SNAPSHOT`.
+- Keep `publishingType = 'USER_MANAGED'`: the upload is only validated and then waits for a manual "Publish" in the Central Portal, because a published release can never be changed or removed.
+- The Central Portal user token is read from the Gradle properties `centralPortalUsername` and `centralPortalPassword`. Set them in `~/.gradle/gradle.properties` or as `ORG_GRADLE_PROJECT_*` environment variables, never in the repository. Only the upload tasks need them; they fail without them, and every other task runs without.
+- `./gradlew nmcpZipAggregation -Psign` builds the uploaded bundle (`build/nmcp/zip/aggregation.zip`) without uploading it; use it to inspect a release first.
 
 ### Signing
 Signing is opt-in: only when the `sign` Gradle property is present (`./gradlew publishToMavenLocal -Psign`) does the root `plugins.withId('maven-publish')` hook apply the `signing` plugin and sign the `maven` publication with the local `gpg` command (`useGpgCmd()`). The publish tasks then add an `.asc` signature for each published file and need the maintainer's key in the local GnuPG keyring. Without the property there are no sign tasks, so builds and unsigned local publishing need no key. Only the property's presence counts, not its value; do not set it in a `gradle.properties` file.
@@ -94,7 +106,7 @@ if (providers.gradleProperty('sign').present) {
 `gpg-agent` asks for the passphrase, so the build holds no secret. Never give Gradle the passphrase or the key (`signing.password`, `signing.secretKeyRingFile`, in-memory keys), neither in the repository nor in `~/.gradle/gradle.properties`; only the non-secret `signing.gnupg.keyName` may be set there to choose the key. The Gradle daemon has no terminal, so the prompt needs a graphical pinentry or a key already unlocked in the agent.
 
 ### Shared Versions in Root `ext`
-Versions used by more than one module or declaration (jMonkeyEngine, LWJGL, Mockito, imgui-java, Checkstyle) are defined once in the root `ext` block, at the top of the root `build.gradle`, before `allprojects`. Add new shared versions there instead of hardcoding them in subprojects.
+Versions used by more than one module or declaration (jMonkeyEngine, LWJGL, Mockito, imgui-java, Checkstyle) are defined once in the root `ext` block, at the top of the root `build.gradle`, after the `plugins` block and before `allprojects`. Add new shared versions there instead of hardcoding them in subprojects.
 
 Subprojects reference them explicitly as `rootProject.ext.<name>` inside double-quoted coordinates. The implicit form (`$jmonkeyVersion`, resolved through the parent project) is deprecated in Gradle 9.6 and fails in Gradle 10.
 

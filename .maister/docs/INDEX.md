@@ -103,7 +103,7 @@ The renderer and style-applier shape, IDs, enabled and disabled drawing, input a
 Located in `.maister/docs/standards/build/`
 
 #### Gradle (`standards/build/gradle.md`)
-Gradle and DSL, plugins, shared configuration, the Checkstyle and Javadoc gates, the aggregated Javadoc site, local publishing and licenses, dependency scopes, and the example run tasks.
+Gradle and DSL, plugins, shared configuration, the Checkstyle and Javadoc gates, the aggregated Javadoc site, publishing (local and Maven Central), signing and licenses, dependency scopes, and the example run tasks.
 
 ### Testing Standards
 

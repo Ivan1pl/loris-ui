@@ -4,8 +4,6 @@ LorisUI is a declarative Java UI library for in-game menus, HUDs and tool screen
 
 The included backend draws with [Dear ImGui](https://github.com/ocornut/imgui) on OpenGL 3, OpenGL ES 3, SDL_GPU or Vulkan 1.3. It can be hosted in [jMonkeyEngine 3](https://jmonkeyengine.org/) or in an application's own [LWJGL](https://www.lwjgl.org/) window and loop (SDL3 or GLFW).
 
-LorisUI is at version `1.0-SNAPSHOT` and is not published to a public Maven repository yet; to use it, build it locally as described below.
-
 ## Modules
 
 | Directory | Artifact | What it is |
@@ -27,7 +25,33 @@ loris-ui-jme3  ──┐
 loris-ui-lwjgl ──┘
 ```
 
-An application depends on one host module, `loris-ui-jme3` or `loris-ui-lwjgl`, which brings the backend (with its two internal renderer modules) and the API with it.
+## Using LorisUI
+
+LorisUI is published to Maven Central under the group `com.ivan1pl.loris-ui`. An application depends on one host module, `loris-ui-jme3` or `loris-ui-lwjgl`, which brings the backend (with its two internal renderer modules) and the API with it.
+
+Gradle:
+
+```groovy
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.ivan1pl.loris-ui:loris-ui-jme3:1.0.0'   // or loris-ui-lwjgl
+}
+```
+
+Maven:
+
+```xml
+<dependency>
+    <groupId>com.ivan1pl.loris-ui</groupId>
+    <artifactId>loris-ui-jme3</artifactId> <!-- or loris-ui-lwjgl -->
+    <version>1.0.0</version>
+</dependency>
+```
+
+LorisUI needs Java 25.
 
 ## Building Locally
 
@@ -46,23 +70,10 @@ Build everything:
 
 This compiles all modules and runs the unit tests, Checkstyle and the Javadoc check. Any Checkstyle violation or Javadoc warning fails the build. The tests need no window and no GPU.
 
-Install the libraries into your local Maven repository (`~/.m2/repository`):
+To try a local change in another project on the same machine, install the libraries into your local Maven repository (`~/.m2/repository`) and add `mavenLocal()` before `mavenCentral()` in that project's repositories:
 
 ```
 ./gradlew publishToMavenLocal
-```
-
-Another project on the same machine can then use them:
-
-```groovy
-repositories {
-    mavenLocal()
-    mavenCentral()
-}
-
-dependencies {
-    implementation 'com.ivan1pl.loris-ui:loris-ui-jme3:1.0-SNAPSHOT'   // or loris-ui-lwjgl
-}
 ```
 
 Build the Javadoc site, then open `javadocs/build/javadocs/index.html`:

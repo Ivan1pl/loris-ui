@@ -1,3 +1,7 @@
+plugins {
+    id 'com.gradleup.nmcp.aggregation' version '1.6.2'
+}
+
 ext {
     jmonkeyVersion = '3.10.0-stable'
     lwjglVersion = '3.4.3'
@@ -8,7 +12,7 @@ ext {
 
 allprojects {
     group = 'com.ivan1pl.loris-ui'
-    version = '1.0-SNAPSHOT'
+    version = '1.0.0'
 
     repositories {
         mavenCentral()
@@ -31,6 +35,9 @@ allprojects {
     }
 
     plugins.withId('maven-publish') {
+        // Adds this project's publications to the Maven Central deployment that the root project uploads
+        apply plugin: 'com.gradleup.nmcp'
+
         java {
             withSourcesJar()
             withJavadocJar()
@@ -120,4 +127,17 @@ allprojects {
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
     }
+}
+
+nmcpAggregation {
+    centralPortal {
+        username = providers.gradleProperty('centralPortalUsername')
+        password = providers.gradleProperty('centralPortalPassword')
+        // A validated deployment waits for a manual "Publish" in the Central Portal, because a release is permanent
+        publishingType = 'USER_MANAGED'
+    }
+}
+
+dependencies {
+    subprojects.each { nmcpAggregation project(it.path) }
 }
