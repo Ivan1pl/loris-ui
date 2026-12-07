@@ -24,15 +24,17 @@ public class Text implements Component {
     private final WrapMode wrapMode;
     private final Font font;
     private final Supplier<Color> color;
+    private final Supplier<Boolean> underline;
 
     private Text(Function<BundleKeyResolver, String> text, IntUnaryOperator width, Align align, WrapMode wrapMode,
-                 Font font, Supplier<Color> color) {
+                 Font font, Supplier<Color> color, Supplier<Boolean> underline) {
         this.text = text;
         this.width = width;
         this.align = align;
         this.wrapMode = wrapMode;
         this.font = font;
         this.color = color;
+        this.underline = underline;
     }
 
     /**
@@ -94,6 +96,16 @@ public class Text implements Component {
     }
 
     /**
+     * Returns whether the text is underlined, as described for {@link Builder#underline(boolean)}, evaluated on each
+     * call.
+     *
+     * @return {@code true} when the text is underlined
+     */
+    public boolean isUnderline() {
+        return underline.get();
+    }
+
+    /**
      * Creates a builder for a text component.
      *
      * @return a new builder
@@ -142,8 +154,8 @@ public class Text implements Component {
      * The width is required: set it with one of the {@code width} methods before calling {@link #build()}. The text
      * is optional; a text component with no text draws an empty string. The {@code text} and {@code localizedText}
      * methods replace the text set so far, and the {@code append} and {@code appendLocalized} methods add a piece to
-     * its end. Unless set, the text is aligned to the left, not wrapped and drawn with the toolkit's default font and
-     * color.
+     * its end. Unless set, the text is aligned to the left, not wrapped, not underlined and drawn with the toolkit's
+     * default font and color.
      */
     public static class Builder {
         // null means "nothing set yet", so append* starts a new composition instead of extending one
@@ -153,6 +165,7 @@ public class Text implements Component {
         private WrapMode wrapMode = WrapMode.NO_WRAP;
         private Font font;
         private Supplier<Color> color = () -> null;
+        private Supplier<Boolean> underline = () -> false;
 
         private Builder() {}
 
@@ -375,13 +388,38 @@ public class Text implements Component {
         }
 
         /**
+         * Sets whether the text is underlined. Defaults to {@code false}. An underlined text has a line below each of
+         * its lines, in the text color and as wide as the text of that line. Underlining does not change the size of
+         * the text.
+         *
+         * @param underline {@code true} to underline the text
+         * @return this builder
+         */
+        public Builder underline(boolean underline) {
+            return underline(() -> underline);
+        }
+
+        /**
+         * Sets whether the text is underlined, as described for {@link #underline(boolean)}, from a supplier,
+         * evaluated each time the text is drawn.
+         *
+         * @param underline supplies whether the text is underlined; must not be null and must not return {@code null}
+         * @return this builder
+         * @throws NullPointerException if {@code underline} is {@code null}
+         */
+        public Builder underline(Supplier<Boolean> underline) {
+            this.underline = Objects.requireNonNull(underline, "underline");
+            return this;
+        }
+
+        /**
          * Builds the text component.
          *
          * @return a new {@link Text}
          * @throws NullPointerException if {@code width} was never set
          */
         public Text build() {
-            return new Text(text, Objects.requireNonNull(width, "width"), align, wrapMode, font, color);
+            return new Text(text, Objects.requireNonNull(width, "width"), align, wrapMode, font, color, underline);
         }
     }
 }

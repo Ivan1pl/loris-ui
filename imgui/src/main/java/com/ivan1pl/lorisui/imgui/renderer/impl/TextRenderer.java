@@ -7,6 +7,7 @@ import com.ivan1pl.lorisui.imgui.ImGuiFont;
 import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
+import imgui.ImDrawList;
 import imgui.ImGui;
 import imgui.ImVec2;
 import imgui.flag.ImGuiCol;
@@ -21,6 +22,11 @@ public class TextRenderer extends Renderer<Text> {
             ImGuiWindowFlags.NoResize |
             ImGuiWindowFlags.NoBackground;
     private static final float MIN_CHILD_WIDTH = 4f;
+    // The underline's thickness and the gap between it and the bottom of its line of text, as parts of the font size.
+    // The font's own baseline and underline metrics cannot be read through imgui-java, so the underline is placed
+    // where fonts usually have it, a little below the baseline.
+    private static final float UNDERLINE_THICKNESS = 0.06f;
+    private static final float UNDERLINE_GAP = 0.1f;
 
     private final ImVec2 textSize = new ImVec2();
 
@@ -53,12 +59,18 @@ public class TextRenderer extends Renderer<Text> {
         if (color != null) {
             ImGuiColors.pushStyleColor(ImGuiCol.Text, color);
         }
+        boolean underline = component.isUnderline();
         float y = padding;
         for (String block : blocks) {
             ImVec2 size = measure(block);
+            // Read here, because underlining measures the lines of the block into the same vector.
+            float blockHeight = size.y;
             ImGui.setCursorPos(alignOffset(component.getAlign(), width, size.x), y);
             ImGui.textUnformatted(block);
-            y += size.y;
+            if (underline) {
+                underlineLastBlock(block);
+            }
+            y += blockHeight;
         }
         if (color != null) {
             ImGui.popStyleColor();
@@ -90,6 +102,28 @@ public class TextRenderer extends Renderer<Text> {
             case RIGHT -> width - textWidth;
             case CENTER -> (width - textWidth) / 2f;
         };
+    }
+
+    // Underlines every line of the block that was drawn last, in the current text color. Dear ImGui draws the lines of
+    // a block one font size apart, left-aligned, from the block's position truncated to whole pixels.
+    private void underlineLastBlock(String block) {
+        float lineHeight = ImGui.getTextLineHeight();
+        float thickness = Math.max(1f, Math.round(lineHeight * UNDERLINE_THICKNESS));
+        float left = truncate(ImGui.getItemRectMinX());
+        float top = truncate(ImGui.getItemRectMinY()) + lineHeight - Math.round(lineHeight * UNDERLINE_GAP) - thickness;
+        int color = ImGui.getColorU32(ImGuiCol.Text);
+        ImDrawList drawList = ImGui.getWindowDrawList();
+        for (String line : block.split("\n", -1)) {
+            float lineWidth = measure(line).x;
+            if (lineWidth > 0f) {
+                drawList.addRectFilled(left, top, left + lineWidth, top + thickness, color);
+            }
+            top += lineHeight;
+        }
+    }
+
+    private static float truncate(float value) {
+        return (int) value;
     }
 
     private ImVec2 measure(String text) {

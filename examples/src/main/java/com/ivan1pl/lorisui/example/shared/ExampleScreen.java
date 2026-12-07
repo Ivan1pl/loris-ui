@@ -416,6 +416,7 @@ public class ExampleScreen extends LorisScreen {
                                                         .align(Text.Align.CENTER)
                                                         .font(font)
                                                         .color(Color.GREEN)
+                                                        .underline(true)
                                                         .text(() -> NumberFormat.getPercentInstance().format(progress))
                                                         .build())
                                                 .addContent(Panel.panelBuilder("layers_overlay")

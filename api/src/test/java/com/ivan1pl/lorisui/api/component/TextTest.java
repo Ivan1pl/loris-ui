@@ -53,7 +53,8 @@ class TextTest {
                 () -> assertNullPointer("key", () -> builder.localizedText((String) null)),
                 () -> assertNullPointer("key", () -> builder.appendLocalized((String) null)),
                 () -> assertNullPointer("align", () -> builder.align(null)),
-                () -> assertNullPointer("wrapMode", () -> builder.wrapMode(null)));
+                () -> assertNullPointer("wrapMode", () -> builder.wrapMode(null)),
+                () -> assertNullPointer("underline", () -> builder.underline((Supplier<Boolean>) null)));
     }
 
     @Test
@@ -69,6 +70,37 @@ class TextTest {
         Assertions.assertAll(
                 () -> Assertions.assertEquals(Text.WrapMode.NO_WRAP, unset.getWrapMode()),
                 () -> Assertions.assertEquals(Text.WrapMode.WORD_WRAP, wrapped.getWrapMode()));
+    }
+
+    @Test
+    void shouldNotUnderlineUnlessUnderlineIsSet() {
+        Text unset = Text.builder()
+                .width(100)
+                .build();
+        Text underlined = Text.builder()
+                .width(100)
+                .underline(true)
+                .build();
+
+        Assertions.assertAll(
+                () -> Assertions.assertFalse(unset.isUnderline()),
+                () -> Assertions.assertTrue(underlined.isUnderline()));
+    }
+
+    @Test
+    void shouldEvaluateUnderlineSupplierOnEachCall() {
+        boolean[] underline = { false };
+        Text text = Text.builder()
+                .width(100)
+                .underline(() -> underline[0])
+                .build();
+
+        boolean before = text.isUnderline();
+        underline[0] = true;
+
+        Assertions.assertAll(
+                () -> Assertions.assertFalse(before),
+                () -> Assertions.assertTrue(text.isUnderline()));
     }
 
     @Test

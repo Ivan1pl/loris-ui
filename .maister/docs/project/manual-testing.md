@@ -195,6 +195,22 @@ On all six examples, on `ExampleScreen`:
 
 Checks (1), (3) and (4.4), and (4.2) and (4.3) in part (a word broken at width 200; `WORD_WRAP` with `CENTER` and `RIGHT`, `ELLIPSIS` with `RIGHT`), were last verified with Dear ImGui 1.92.7 on the GLFW + OpenGL 3 example (2026-12-02), where text that is not wrapped was also compared pixel by pixel with its drawing before the wrap modes existed; the other checks and examples are pending.
 
+## Text Underline
+
+What this covers: the underline of `TextRenderer` against Dear ImGui's real text drawing (where the line sits under each line of text, its width, thickness and color).
+
+On one example (the underline is drawn the same way with every host and graphics API), on `ExampleScreen`:
+
+1. "Tab 3": the green percentage is underlined in green, just below the baseline; the line is as wide as the text and stays centered under it while "+" and "-" change the value.
+2. Make temporary, uncommitted changes, and revert them afterwards:
+    1. `underline(true)` on the text of "Tab 3" (`NO_WRAP` with its own line breaks): every line is underlined over its own width, the empty line is not, and the text is where it was without the underline;
+    2. `underline(true)` on the text of "Tab 1" with `Align.CENTER`, then on that of "Tab 2" with `Align.RIGHT`: every line is underlined over its own width, also the one that ends with the dots;
+    3. a `color` on an underlined text: the line has it;
+    4. an underlined text in a font of size 40, in a 13 px font and without a font: the line is thicker with the large font, sharp in all three, and crosses the tails of g, j, p, q and y just below the baseline;
+    5. `display.setDisplayScale(1.5f)` as for the [display scale checks](#display-scale): the underline is scaled with the text.
+
+Checks (2.1) to (2.5) were last verified with Dear ImGui 1.92.7 on GLFW + OpenGL 3 (2026-12-07), with equivalent texts in a screen of their own drawn into a hidden window and read back; check (1) is pending.
+
 ## Panel `NONE` Layout
 
 What this covers: the layer windows of `PanelRenderer` against a real Dear ImGui context: the position, the drawing order and the pointer order of the overlapping components of a `Layout.NONE` panel, and the wheel over them.
@@ -289,6 +305,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 16. Re-check the display scale assumptions: the SDL3 and GLFW platform backends set `DisplaySize` and `DisplayFramebufferScale` in every `newFrame`; the SDL3 backend takes mouse positions only from `SDL_EVENT_MOUSE_MOTION` events (its global-mouse fallback is not ported, and button and wheel positions are ignored); the GLFW backend takes them only from the cursor position callback, the position it restores on cursor enter and its own `glfwGetCursorPos` poll while the cursor is outside the focused window; every renderer backend (also the GLES3 and Vulkan ports) sizes the framebuffer as the truncated `DisplaySize * FramebufferScale` and scales clip rectangles by `FramebufferScale`; `ImFontConfig.RasterizerDensity` is honored without `RendererHasTextures` and leaves the glyph advances unchanged. Then re-run the [display scale checks](#display-scale).
 17. Re-check the input cancel and commit assumptions: `clearActiveID()` called after an input's widget does not make Dear ImGui re-apply the abandoned text in the next frame (the input is still the last item when its active ID is cleared, so it is not reported as deactivated, and `InputTextEx`'s deactivation re-apply does not run); an active input reports an edit exactly when its text differs from the buffer passed in, compared before it deactivates at the end of the widget call (so the Enter and Escape frames still compare). Then re-run focusable-components checks (14.4) and (14.7).
 18. Re-check the mouse transparency assumptions: the hovered window is found by testing each window, child windows included, on its own and skipping those with `NoMouseInputs`, so a child without the flag is hovered inside a parent with it; `IsWindowHovered(ChildWindows)` follows the parent chain whatever the flags; `WantCaptureMouse` is false while no window is hovered and no button is held. Then re-run the [checks of panels that ignore mouse input](#panels-that-ignore-mouse-input).
+19. Re-check the underline assumptions of `TextRenderer`: text is drawn from its position truncated to whole pixels, and the lines of a text with line breaks are drawn left-aligned and one font size (`GetTextLineHeight`) apart; then re-run the [text underline checks](#text-underline).
 
 ## Not Covered by the Examples
 
