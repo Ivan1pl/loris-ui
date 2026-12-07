@@ -64,7 +64,7 @@ None. LorisUI is a client-side UI library.
 - Multi-project build: `:api` → `loris-ui-api`, `:imgui` → `loris-ui-imgui`, `:imgui-gles3` → `loris-ui-imgui-gles3`, `:imgui-vulkan` → `loris-ui-imgui-vulkan`, `:jme3` → `loris-ui-jme3`, `:lwjgl` → `loris-ui-lwjgl`, `:examples`, `:javadocs`
 - Plugins: `java-library` then `maven-publish` (library modules, in that order), `java` (examples), `base` (javadocs), `checkstyle` (every Java project), `com.gradleup.nmcp` (library modules) and `signing` (library modules, only with `-Psign`), all three applied from root `allprojects`; the root project has no sources and applies only `com.gradleup.nmcp.aggregation` **1.6.2**, which uploads the libraries to Maven Central
 - Repositories: `mavenCentral()` only
-- Group `com.ivan1pl.loris-ui`, version `1.0.0`
+- Group `com.ivan1pl.loris-ui`, version `1.1-SNAPSHOT` (latest release: `1.0.0`)
 - Shared versions are set as root `ext` properties (`jmonkeyVersion`, `lwjglVersion`, `mockitoVersion`, `imguiVersion`, `checkstyleVersion`) and referenced as `rootProject.ext.<name>`. There is no version catalog.
 - Root `allprojects` also sets the Java 25 toolchain, Checkstyle, the JUnit Platform, publishing, signing and the Javadoc gate through lazy hooks (`plugins.withId('java')`, `plugins.withId('maven-publish')`, `tasks.withType(Test).configureEach`)
 - Running the examples: six `JavaExec` tasks in the `application` group, registered from one shared example list, on the Java 25 toolchain, passing `--enable-native-access=ALL-UNNAMED`: `./gradlew :examples:runJme3Example` (jME's default renderer, OpenGL ES 3 through ANGLE), `:examples:runJme3Gl3Example` (jME's OpenGL 3.3 renderer), `:examples:runLwjglSdlGl3Example`, `:examples:runLwjglGlfwGl3Example`, `:examples:runLwjglSdlGpuExample` and `:examples:runLwjglSdlVulkanExample`. `runLwjglSdlGpuExample` and `runLwjglSdlVulkanExample` pass the `lorisui.example.gpuDebug` system property through, so `-Dlorisui.example.gpuDebug=true` creates the SDL_GPU device in debug mode or enables the Vulkan validation layer (Vulkan SDK). `./gradlew :examples:runAllExamples` (also in `application`) runs all six in parallel, each in its own JVM on the same toolchain, with the same JVM argument and gpuDebug passed to the SDL_GPU and Vulkan ones, and its own LWJGL natives folder in `build/tmp/runAllExamples`, deleted when the example exits; it fails after all have exited, naming each failed example. On macOS the SDL- and GLFW-based examples may need `-XstartOnFirstThread`, which the tasks don't pass.
@@ -102,8 +102,8 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 
 | Dependency | Version | Module | Scope |
 |---|---|---|---|
-| `loris-ui-imgui-gles3`, `loris-ui-imgui-vulkan` (project; MIT) | 1.0.0 | imgui | implementation |
-| `loris-ui-api` (project) | 1.0.0 | imgui-vulkan | implementation |
+| `loris-ui-imgui-gles3`, `loris-ui-imgui-vulkan` (project; MIT) | 1.1-SNAPSHOT | imgui | implementation |
+| `loris-ui-api` (project) | 1.1-SNAPSHOT | imgui-vulkan | implementation |
 | `io.github.spair:imgui-java-app` | 1.92.7.1 (runtime: `[1.92.7.1,1.93)`, prefer 1.92.7.1) | imgui / imgui-gles3, imgui-vulkan | compileOnly + runtimeOnly / compileOnly |
 | `org.lwjgl:lwjgl-stb` (+ natives) | 3.4.3 | imgui | implementation / runtimeOnly |
 | `org.lwjgl:lwjgl-sdl` | 3.4.3 | imgui | compileOnly |
@@ -125,7 +125,7 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 
 ## Version Management
 - Library versions: root `build.gradle` `ext` block plus inline coordinates; the nmcp plugin version in the root `plugins` block
-- Project version: `allprojects { version = '1.0.0' }`
+- Project version: `allprojects { version = '1.1-SNAPSHOT' }`
 - Java: latest LTS (currently 25). Upgrade when the next LTS ships (expected: Java 29).
 
 ---
