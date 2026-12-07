@@ -53,6 +53,8 @@ Maven:
 
 LorisUI needs Java 25.
 
+The Javadoc of all the libraries is at <https://ivan1pl.github.io/loris-ui/>.
+
 ## Building Locally
 
 You need:
