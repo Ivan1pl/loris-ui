@@ -18,9 +18,8 @@ import java.util.function.Supplier;
  * {@link com.ivan1pl.lorisui.imgui.ImGuiSdlGl3Renderer} or {@link com.ivan1pl.lorisui.imgui.ImGuiGlfwGl3Renderer}
  * use this backend.
  *
- * <p>Image textures are created in the {@code SRGB_ALPHA} format with linear filtering. Canvas textures are created in
- * the {@code RGBA8} format, which is not sRGB, with nearest-neighbor filtering, so canvas pixels look like the same
- * colors in widgets and are drawn as sharp squares when scaled.
+ * <p>Image and canvas textures are created in the {@code SRGB_ALPHA} format. Image textures use linear filtering and
+ * canvas textures nearest-neighbor filtering, so canvas pixels are drawn as sharp squares when scaled.
  *
  * <p>Loading or updating a texture restores the texture binding and the unpack state it changes, so engines that
  * cache OpenGL state, such as jMonkeyEngine, stay consistent with the context.
@@ -83,8 +82,7 @@ public final class ImGuiOpenGlBackend extends ImGuiBackend {
 
     /**
      * Creates a new OpenGL texture for a canvas, as described for {@link ImGuiBackend#createCanvasTexture}. The
-     * texture has the {@code RGBA8} format, which is not sRGB, and uses nearest-neighbor filtering clamped to the
-     * edge, so canvas pixels are drawn as sharp squares.
+     * texture uses nearest-neighbor filtering clamped to the edge, so canvas pixels are drawn as sharp squares.
      *
      * <p>Called on the host's UI thread, with the window's OpenGL context current. The texture binding and the unpack
      * state changed for the upload are restored before this method returns.
@@ -109,7 +107,7 @@ public final class ImGuiOpenGlBackend extends ImGuiBackend {
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
 
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, width, height, 0, GL11.GL_RGBA,
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL21.GL_SRGB_ALPHA, width, height, 0, GL11.GL_RGBA,
                         GL11.GL_UNSIGNED_BYTE, rgbaPixels);
             } catch (Throwable failure) {
                 DeferredRelease.runAfterFailure(failure, () -> GL11.glDeleteTextures(texture));

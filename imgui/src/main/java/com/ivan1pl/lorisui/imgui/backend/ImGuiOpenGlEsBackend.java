@@ -15,10 +15,10 @@ import java.util.function.Supplier;
  * {@link com.ivan1pl.lorisui.imgui.ImGuiSdlGles3Renderer ImGuiSdlGles3Renderer}, such as jMonkeyEngine's
  * {@code ANGLE_GLES3} renderer, use this backend.
  *
- * <p>Image textures are created in the {@code SRGB8_ALPHA8} format, so images look the same as on the OpenGL backend.
- * Canvas textures are created in the {@code RGBA8} format, which is not sRGB, with nearest-neighbor filtering, as on
- * the OpenGL backend. Loading or updating a texture restores the texture binding and the unpack state it changes, so
- * engines that cache OpenGL ES state, such as jMonkeyEngine, stay consistent with the context.
+ * <p>Image and canvas textures are created in the {@code SRGB8_ALPHA8} format, so they look the same as on the
+ * OpenGL backend, and canvas textures use nearest-neighbor filtering, as on that backend. Loading or updating a
+ * texture restores the texture binding and the unpack state it changes, so engines that cache OpenGL ES state, such
+ * as jMonkeyEngine, stay consistent with the context.
  *
  * <p>The backend is used on the host's UI thread only, with an OpenGL ES 3.0 context current.
  */
@@ -80,8 +80,7 @@ public final class ImGuiOpenGlEsBackend extends ImGuiBackend {
 
     /**
      * Creates a new OpenGL ES texture for a canvas, as described for {@link ImGuiBackend#createCanvasTexture}. The
-     * texture has the {@code RGBA8} format, which is not sRGB, and uses nearest-neighbor filtering clamped to the
-     * edge, so canvas pixels are drawn as sharp squares.
+     * texture uses nearest-neighbor filtering clamped to the edge, so canvas pixels are drawn as sharp squares.
      *
      * <p>Called on the host's UI thread, with the window's OpenGL ES 3.0 context current. The texture binding and the
      * unpack state changed for the upload are restored before this method returns.
@@ -106,7 +105,7 @@ public final class ImGuiOpenGlEsBackend extends ImGuiBackend {
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST);
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST);
 
-                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, width, height, 0, GLES30.GL_RGBA,
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_SRGB8_ALPHA8, width, height, 0, GLES30.GL_RGBA,
                         GLES30.GL_UNSIGNED_BYTE, rgbaPixels);
             } catch (Throwable failure) {
                 DeferredRelease.runAfterFailure(failure, () -> GLES30.glDeleteTextures(texture));

@@ -487,9 +487,9 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
      * rows, top row first. Each call creates a new texture; renderers load canvas textures through
      * {@link #loadTexture(Canvas)} instead, which calls this method when a canvas has no texture yet.
      *
-     * <p>The texture is not sRGB (UNORM), so its stored values are drawn like Dear ImGui vertex colors, and it is
-     * sampled with nearest-neighbor filtering where the renderer variant allows it, clamped to the edge. Nothing
-     * created for the texture is left behind when this method fails.
+     * <p>The texture is sRGB, like the textures of images, so a pixel looks the same as that {@link Color} drawn by
+     * a renderer, and it is sampled with nearest-neighbor filtering where the renderer variant allows it, clamped to
+     * the edge. Nothing created for the texture is left behind when this method fails.
      *
      * <p>Called on the host's UI thread, with the window's graphics context ready as for {@link #unloadTextures()},
      * possibly while a frame is being drawn.

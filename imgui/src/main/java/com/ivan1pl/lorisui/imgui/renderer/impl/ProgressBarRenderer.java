@@ -3,6 +3,7 @@ package com.ivan1pl.lorisui.imgui.renderer.impl;
 import com.ivan1pl.lorisui.api.component.ProgressBar;
 import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import imgui.ImGui;
@@ -24,13 +25,11 @@ public class ProgressBarRenderer extends Renderer<ProgressBar> {
             popVars++;
         }
         if (backgroundColor != null) {
-            ImGui.pushStyleColor(ImGuiCol.FrameBg,
-                    backgroundColor.getR(), backgroundColor.getG(), backgroundColor.getB(), backgroundColor.getA());
+            ImGuiColors.pushStyleColor(ImGuiCol.FrameBg, backgroundColor);
             popColors++;
         }
         if (barColor != null) {
-            ImGui.pushStyleColor(ImGuiCol.PlotHistogram,
-                    barColor.getR(), barColor.getG(), barColor.getB(), barColor.getA());
+            ImGuiColors.pushStyleColor(ImGuiCol.PlotHistogram, barColor);
             popColors++;
         }
         try {

@@ -2,11 +2,11 @@ package com.ivan1pl.lorisui.imgui.renderer.impl;
 
 import com.ivan1pl.lorisui.api.component.*;
 import com.ivan1pl.lorisui.api.component.style.Style;
-import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.imgui.backend.TextureData;
 import com.ivan1pl.lorisui.imgui.impl.ImGuiState;
 import com.ivan1pl.lorisui.imgui.impl.KeyboardFocus;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.style.StyleApplier;
@@ -191,8 +191,7 @@ public class PanelRenderer extends Renderer<Panel> {
                         ImGui.endChild();
                     }
                     case Background.Color color -> {
-                        Color c = color.getColor();
-                        ImGui.pushStyleColor(ImGuiCol.ChildBg, c.getR(), c.getG(), c.getB(), c.getA());
+                        ImGuiColors.pushStyleColor(ImGuiCol.ChildBg, color.getColor());
                         ImGui.beginChild(id + "_bg", component.getWidth(w, h), component.getHeight(w, h), false,
                                 FLAGS_CHILD_WITH_BACKGROUND | inputFlags);
                         ImGui.dummy(component.getWidth(w, h), component.getHeight(w, h));

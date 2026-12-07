@@ -11,11 +11,14 @@ import com.ivan1pl.lorisui.imgui.impl.ClassPathResources;
 import com.ivan1pl.lorisui.imgui.impl.ImGuiState;
 import com.ivan1pl.lorisui.imgui.impl.KeyboardFocus;
 import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import imgui.ImFont;
 import imgui.ImFontAtlas;
 import imgui.ImFontConfig;
 import imgui.ImGui;
 import imgui.ImGuiIO;
+import imgui.ImGuiStyle;
+import imgui.ImVec4;
 import imgui.flag.ImGuiCol;
 import imgui.flag.ImGuiKey;
 import imgui.flag.ImGuiMouseButton;
@@ -245,6 +248,7 @@ public abstract sealed class ImGuiRenderer
             context = ImGui.createContext();
             makeContextCurrent();
             ImGui.styleColorsDark();
+            convertStyleColorsToLinear();
             ImGuiIO io = ImGui.getIO();
             io.setIniFilename(null);
             io.setLogFilename(null);
@@ -632,6 +636,17 @@ public abstract sealed class ImGuiRenderer
                     + "more than " + MAX_REJECTED_FONT_DATA_SIZE + " bytes");
         }
         return data;
+    }
+
+    // Dear ImGui's default colors are sRGB values, like the colors that renderers push through ImGuiColors
+    private static void convertStyleColorsToLinear() {
+        ImGuiStyle style = ImGui.getStyle();
+        ImVec4[] colors = style.getColors();
+        for (int i = 0; i < colors.length; i++) {
+            ImVec4 color = colors[i];
+            style.setColor(i, ImGuiColors.toLinear(color.x), ImGuiColors.toLinear(color.y),
+                    ImGuiColors.toLinear(color.z), color.w);
+        }
     }
 
     private void loadFonts(ImFontAtlas atlas, float displayScale) {

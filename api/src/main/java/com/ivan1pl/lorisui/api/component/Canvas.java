@@ -20,9 +20,8 @@ import java.util.function.Supplier;
  * zooms the view without changing any pixel. Scaled pixels are drawn as sharp squares by most backends and smoothed
  * by some.
  *
- * <p>Pixels are packed as {@code 0xAARRGGBB}, as in {@link Color#getRGBA()}. A pixel set to a {@link Color} looks the
- * same as that color drawn by other components, for example as a panel background. The same value stored in an image
- * file and shown with an {@link Image} may look different.
+ * <p>Pixels are packed as {@code 0xAARRGGBB}, as in {@link Color#getRGBA()}, and a pixel looks like that
+ * {@link Color}.
  *
  * <p>Place a canvas inside a panel; using it directly as a top-level component of a screen is not supported.
  *

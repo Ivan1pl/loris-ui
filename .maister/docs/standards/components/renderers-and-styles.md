@@ -7,6 +7,7 @@ Each renderer is `public class <Component>Renderer extends Renderer<Component>` 
 - Unique ImGui IDs derive from the component (`component + "_text"`, `"##" + component`), also for inputs (never a bare `"##"`, which gives two inputs in one window the same ID) and for combo items (derived inside the item's `pushID` scope).
 - Font-bearing components wrap drawing in `((ImGuiFont) font).useFont(() -> doRender(...))`, falling back when the font is null. `ImGuiFont` lives in `com.ivan1pl.lorisui.imgui` (there is no `imgui.font` package).
 - Every ImGui push has a matching pop.
+- **Colors go through `ImGuiColors`**: never pass the channels of a `Color` to Dear ImGui directly (`color.getR()`, ...). Push a style color with `ImGuiColors.pushStyleColor(imGuiCol, color)` and convert the red, green and blue channels of any other color with `ImGuiColors.toLinear(...)`, leaving alpha unchanged; an unconverted color is drawn too bright and no longer matches images and canvases. A color that is already Dear ImGui's own, such as a style color read back with `getStyleColorVec4`, is not converted again. Style appliers and custom renderers follow the same rule.
 - Load textures with `rendererProvider.loadTexture(path)` or `rendererProvider.loadTexture(path, maskedR, maskedG, maskedB)` and draw them with `rendererProvider.renderTexture(id, imageMode, ...)`, passing the `long` id from the returned `TextureData` unchanged. The id is opaque and backend-specific; never interpret it in a renderer. The backend draws every `ImageMode` itself (including `Repeat` tiling), so no renderer depends on the texture's wrap mode. Wrap the `IOException` in a `RuntimeException`, since `render` can't throw it. Never unload textures from a renderer or a component callback: the backend rejects `unloadTextures()` while it is drawing.
 - Draw a `Canvas` image through `rendererProvider.loadTexture(canvas)`, which returns the canvas's own up-to-date texture in this backend, and draw the visible region with `renderTexture(id, ImageMode.subImage(...))`. Run the canvas's triggers (`click`, `drag`, `wheel`) before `loadTexture` and read `getVisibleRegion()` again after them, so changes a callback makes show in the same frame. The renderer never holds the canvas's lock: it calls only the canvas's own atomic methods, never `takePixelUpdate` (that belongs to the backend).
 - Renderer-shared global flags live in the internal `com.ivan1pl.lorisui.imgui.impl.ImGuiState`; hosts never read it directly but use the input-capture queries of `ImGuiRenderer`.
@@ -40,7 +41,7 @@ public Float getRounding() {
 ```
 
 ### StyleApplier Implementation Shape
-Each applier implements `StyleApplier<XStyle>`: `applyStyles` returns an opaque `Styles` token, and `popStyles(Styles)` pops exactly what was pushed. The token counts pushed colours/vars (`popColors` / `popVars`); push only non-null values. Callers always pair `applyStyles` with `popStyles`, in `try/finally` where possible.
+Each applier implements `StyleApplier<XStyle>`: `applyStyles` returns an opaque `Styles` token, and `popStyles(Styles)` pops exactly what was pushed. The token counts pushed colours/vars (`popColors` / `popVars`); push only non-null values, and colours through `ImGuiColors.pushStyleColor`. Callers always pair `applyStyles` with `popStyles`, in `try/finally` where possible.
 
 ```java
 @Override

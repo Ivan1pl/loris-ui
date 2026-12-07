@@ -7,6 +7,7 @@ import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.imgui.backend.TextureData;
 import com.ivan1pl.lorisui.imgui.impl.ImGuiState;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import imgui.ImGui;
@@ -46,8 +47,7 @@ public class CanvasRenderer extends Renderer<Canvas> {
         int width = component.getWidth();
         int height = component.getHeight();
         if (background != null) {
-            ImGui.pushStyleColor(ImGuiCol.ChildBg, background.getR(), background.getG(), background.getB(),
-                    background.getA());
+            ImGuiColors.pushStyleColor(ImGuiCol.ChildBg, background);
         }
         // Holding the scroll at 0 keeps the image in place while the child consumes the wheel
         ImGui.setNextWindowScroll(0, 0);

@@ -2,6 +2,7 @@ package com.ivan1pl.lorisui.imgui.renderer.style.impl;
 
 import com.ivan1pl.lorisui.api.component.style.ComboBoxStyle;
 import com.ivan1pl.lorisui.api.core.Color;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.style.StyleApplier;
 import imgui.ImGui;
@@ -39,7 +40,7 @@ public class ComboBoxStyleApplier implements StyleApplier<ComboBoxStyle> {
 
     private static void applyColor(int imGuiCol, Color color, StylesImpl styles) {
         if (color != null) {
-            ImGui.pushStyleColor(imGuiCol, color.getR(), color.getG(), color.getB(), color.getA());
+            ImGuiColors.pushStyleColor(imGuiCol, color);
             styles.popColors++;
         }
     }

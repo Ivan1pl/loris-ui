@@ -4,6 +4,7 @@ import com.ivan1pl.lorisui.api.component.Text;
 import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.imgui.ImGuiFont;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import imgui.ImGui;
@@ -50,7 +51,7 @@ public class TextRenderer extends Renderer<Text> {
         ImGui.beginChild(component + "_text", width, height, false, flags);
         Color color = component.getColor();
         if (color != null) {
-            ImGui.pushStyleColor(ImGuiCol.Text, color.getR(), color.getG(), color.getB(), color.getA());
+            ImGuiColors.pushStyleColor(ImGuiCol.Text, color);
         }
         float y = padding;
         for (String block : blocks) {

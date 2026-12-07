@@ -20,12 +20,11 @@ import java.nio.ByteBuffer;
  * textures on an application's GPU device and releases them when they are unloaded. Hosts that render with
  * {@link com.ivan1pl.lorisui.imgui.ImGuiSdlGpuRenderer} use this backend.
  *
- * <p>Image textures are created in the {@code R8G8B8A8_UNORM_SRGB} format, so images look the same as on the OpenGL
- * backend when the window's swapchain uses the {@code SDR_LINEAR} composition. Canvas textures are created in the
- * {@code R8G8B8A8_UNORM} format, which is not sRGB, so canvas pixels look like the same colors in widgets. Canvas
- * textures are sampled with linear filtering, like every texture of this backend, because the renderer binds one
- * linear sampler for all textures, so scaled canvas pixels are smoothed instead of drawn as sharp squares. Each
- * texture, and each canvas update, is uploaded with its own command buffer, which is submitted at once.
+ * <p>Image and canvas textures are created in the {@code R8G8B8A8_UNORM_SRGB} format, so they look the same as on the
+ * OpenGL backend when the window's swapchain uses the {@code SDR_LINEAR} composition. Canvas textures are sampled with
+ * linear filtering, like every texture of this backend, because the renderer binds one linear sampler for all
+ * textures, so scaled canvas pixels are smoothed instead of drawn as sharp squares. Each texture, and each canvas
+ * update, is uploaded with its own command buffer, which is submitted at once.
  *
  * <p>The backend does not own the GPU device. The device must stay alive until every texture the backend has loaded
  * is released with {@link #unloadTextures()}, which the renderer does when it is disposed.
@@ -83,8 +82,8 @@ public final class ImGuiSdlGpuBackend extends ImGuiBackend {
     protected TextureData createTexture(String resourcePath, Color maskedR, Color maskedG, Color maskedB)
             throws IOException {
         try (DecodedImage image = DecodedImage.load(resourcePath, maskedR, maskedG, maskedB)) {
-            return createAndUpload(SDLGPU.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB, "texture " + resourcePath,
-                    image.getPixels(), image.getWidth(), image.getHeight());
+            return createAndUpload("texture " + resourcePath, image.getPixels(), image.getWidth(),
+                    image.getHeight());
         }
     }
 
@@ -100,8 +99,7 @@ public final class ImGuiSdlGpuBackend extends ImGuiBackend {
 
     /**
      * Creates a new SDL_GPU texture for a canvas, as described for {@link ImGuiBackend#createCanvasTexture}. The
-     * texture has the {@code R8G8B8A8_UNORM} format, which is not sRGB. It is sampled with linear filtering, because
-     * the renderer binds one linear sampler for all textures.
+     * texture is sampled with linear filtering, because the renderer binds one linear sampler for all textures.
      *
      * <p>Called on the host's UI thread. The pixels are uploaded with a command buffer of their own, which is
      * submitted before this method returns.
@@ -116,8 +114,7 @@ public final class ImGuiSdlGpuBackend extends ImGuiBackend {
      */
     @Override
     protected TextureData createCanvasTexture(int width, int height, ByteBuffer rgbaPixels) {
-        return createAndUpload(SDLGPU.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, canvasLabel(width, height), rgbaPixels,
-                width, height);
+        return createAndUpload(canvasLabel(width, height), rgbaPixels, width, height);
     }
 
     /**
@@ -141,8 +138,8 @@ public final class ImGuiSdlGpuBackend extends ImGuiBackend {
         upload(canvasLabel(texture.width(), texture.height()), rgbaPixels, texture.id(), x, y, width, height);
     }
 
-    private TextureData createAndUpload(int format, String label, ByteBuffer pixels, int width, int height) {
-        long texture = createGpuTexture(format, label, width, height);
+    private TextureData createAndUpload(String label, ByteBuffer pixels, int width, int height) {
+        long texture = createGpuTexture(label, width, height);
         try {
             upload(label, pixels, texture, 0, 0, width, height);
         } catch (Throwable failure) {
@@ -152,11 +149,11 @@ public final class ImGuiSdlGpuBackend extends ImGuiBackend {
         return new TextureData(texture, width, height);
     }
 
-    private long createGpuTexture(int format, String label, int width, int height) {
+    private long createGpuTexture(String label, int width, int height) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             SDL_GPUTextureCreateInfo info = SDL_GPUTextureCreateInfo.calloc(stack)
                     .type(SDLGPU.SDL_GPU_TEXTURETYPE_2D)
-                    .format(format)
+                    .format(SDLGPU.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB)
                     .usage(SDLGPU.SDL_GPU_TEXTUREUSAGE_SAMPLER)
                     .width(width)
                     .height(height)

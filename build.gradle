@@ -1,5 +1,5 @@
 ext {
-    jmonkeyVersion = '3.10.0-beta3'
+    jmonkeyVersion = '3.10.0-stable'
     lwjglVersion = '3.4.3'
     mockitoVersion = '5.24.0'
     imguiVersion = '1.92.7.1'

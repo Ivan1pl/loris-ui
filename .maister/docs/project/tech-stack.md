@@ -45,7 +45,7 @@ This document describes the technology choices and rationale for LorisUI, a mult
 - **Validation**: `-Dlorisui.example.gpuDebug=true` on the Vulkan example enables `VK_LAYER_KHRONOS_validation`, which comes with the Vulkan SDK (on macOS run with `-Dorg.lwjgl.vulkan.libname=libvulkan.1.dylib` from the SDK to use its loader and layers).
 
 ### Game Engine Host
-- **jMonkeyEngine** **3.10.0-beta3**: `jme3-core` and `jme3-lwjgl3`, non-transitive `compileOnly` in `jme3`, so the published `loris-ui-jme3` carries no jME dependency and the application declares the jME modules it uses; `examples` declares `jme3-core`, `jme3-lwjgl3` and `jme3-desktop` as `implementation`. LorisUI integrates as a `SceneProcessor` (`ImGuiJmeDisplay`), which selects its renderer variant from jME's `AppSettings` renderer: OpenGL ES 3 (`ImGuiSdlGles3Renderer`) for jME 3.10's default `ANGLE_GLES3`, OpenGL 3 (`ImGuiSdlGl3Renderer`) for the `LWJGL_OPENGL*` renderers, and `IllegalStateException` for any other renderer.
+- **jMonkeyEngine** **3.10.0-stable**: `jme3-core` and `jme3-lwjgl3`, non-transitive `compileOnly` in `jme3`, so the published `loris-ui-jme3` carries no jME dependency and the application declares the jME modules it uses; `examples` declares `jme3-core`, `jme3-lwjgl3` and `jme3-desktop` as `implementation`. LorisUI integrates as a `SceneProcessor` (`ImGuiJmeDisplay`), which selects its renderer variant from jME's `AppSettings` renderer: OpenGL ES 3 (`ImGuiSdlGles3Renderer`) for jME 3.10's default `ANGLE_GLES3`, OpenGL 3 (`ImGuiSdlGl3Renderer`) for the `LWJGL_OPENGL*` renderers, and `IllegalStateException` for any other renderer.
   - jME3 jars split packages, so `loris-ui-jme3` stays on the classpath (no `module-info.java`) and sets `Automatic-Module-Name: lorisui.jme3` in its jar manifest.
 
 ### Standalone Host
@@ -113,9 +113,9 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 | `org.lwjgl:lwjgl`, `org.lwjgl:lwjgl-sdl` | 3.4.3 | jme3, lwjgl | compileOnly |
 | `org.lwjgl:lwjgl-glfw` | 3.4.3 | imgui, lwjgl / examples | compileOnly / implementation |
 | `org.lwjgl:lwjgl`, `org.lwjgl:lwjgl-sdl`, `org.lwjgl:lwjgl-opengl` | 3.4.3 | examples | implementation |
-| `org.jmonkeyengine:jme3-core` | 3.10.0-beta3 | jme3 / examples | compileOnly / implementation |
-| `org.jmonkeyengine:jme3-lwjgl3` | 3.10.0-beta3 | jme3 / examples | compileOnly / implementation |
-| `org.jmonkeyengine:jme3-desktop` | 3.10.0-beta3 | examples | implementation |
+| `org.jmonkeyengine:jme3-core` | 3.10.0-stable | jme3 / examples | compileOnly / implementation |
+| `org.jmonkeyengine:jme3-lwjgl3` | 3.10.0-stable | jme3 / examples | compileOnly / implementation |
+| `org.jmonkeyengine:jme3-desktop` | 3.10.0-stable | examples | implementation |
 | `org.junit:junit-bom` | 6.0.0 | all but imgui-gles3 | test |
 | `com.puppycrawl.tools:checkstyle` | 14.3.0 | all (Gradle `checkstyle` plugin) | build tool |
 | `org.mockito:mockito-core` | 5.24.0 | api | test (+ `mockitoAgent` javaagent) |
@@ -128,6 +128,6 @@ Provided by the Java compiler. No nullability annotations or static analysers ar
 - Java: latest LTS (currently 25). Upgrade when the next LTS ships (expected: Java 29).
 
 ---
-*Last Updated*: 2026-12-03
-*Auto-detected*: languages, versions, modules, dependencies, build config, testing setup (from build files and sources); updated for the jME ANGLE/GLES3 and SDL3 + Vulkan variants and the MIT-only renderer-port subprojects, for SDL text input owned by the SDL renderer variants (`SdlTextInput`), and for the jME 3.10.0-beta3 / LWJGL 3.4.3 upgrade (Maven Central only)
+*Last Updated*: 2026-12-07
+*Auto-detected*: languages, versions, modules, dependencies, build config, testing setup (from build files and sources); updated for the jME ANGLE/GLES3 and SDL3 + Vulkan variants and the MIT-only renderer-port subprojects, for SDL text input owned by the SDL renderer variants (`SdlTextInput`), and for the jME 3.10.0-stable / LWJGL 3.4.3 upgrade (Maven Central only)
 *User-provided*: LTS-only Java policy, dependency-free `api` constraint, publishing goal

@@ -21,10 +21,9 @@ import java.util.Set;
  * on an application's device and releases them when they are unloaded. Hosts that render with
  * {@link com.ivan1pl.lorisui.imgui.ImGuiSdlVulkanRenderer} use this backend.
  *
- * <p>Image textures are created in the {@code R8G8B8A8_SRGB} format with linear sampling, which is why the renderer
- * needs an sRGB color attachment format. Canvas textures are created in the {@code R8G8B8A8_UNORM} format, which is
- * not sRGB, with nearest-neighbor sampling, so canvas pixels look like the same colors in widgets and are drawn as
- * sharp squares when scaled.
+ * <p>Image and canvas textures are created in the {@code R8G8B8A8_SRGB} format, which is why the renderer needs an
+ * sRGB color attachment format. Image textures use linear sampling and canvas textures nearest-neighbor sampling, so
+ * canvas pixels are drawn as sharp squares when scaled.
  *
  * <p><b>Queue.</b> The queue follows the queue rule of
  * {@link com.ivan1pl.lorisui.imgui.ImGuiSdlVulkanRenderer ImGuiSdlVulkanRenderer}. Each texture is uploaded with a
@@ -133,16 +132,15 @@ public final class ImGuiVulkanBackend extends ImGuiBackend {
     protected TextureData createTexture(String resourcePath, Color maskedR, Color maskedG, Color maskedB)
             throws IOException {
         try (DecodedImage image = DecodedImage.load(resourcePath, maskedR, maskedG, maskedB)) {
-            long id = upload(image.getPixels(), image.getWidth(), image.getHeight(), VK10.VK_FORMAT_R8G8B8A8_SRGB,
-                    VK10.VK_FILTER_LINEAR, "texture " + resourcePath);
+            long id = upload(image.getPixels(), image.getWidth(), image.getHeight(), VK10.VK_FILTER_LINEAR,
+                    "texture " + resourcePath);
             return new TextureData(id, image.getWidth(), image.getHeight());
         }
     }
 
     /**
      * Creates a new Vulkan texture for a canvas, as described for {@link ImGuiBackend#createCanvasTexture}. The
-     * texture has the {@code R8G8B8A8_UNORM} format, which is not sRGB, and is sampled with nearest-neighbor filtering
-     * clamped to the edge.
+     * texture is sampled with nearest-neighbor filtering clamped to the edge.
      *
      * <p>Called on the host's UI thread. The pixels are uploaded with a command buffer of their own, which is
      * submitted to the backend's queue and waited for before this method returns.
@@ -157,8 +155,7 @@ public final class ImGuiVulkanBackend extends ImGuiBackend {
      */
     @Override
     protected TextureData createCanvasTexture(int width, int height, ByteBuffer rgbaPixels) {
-        long id = upload(rgbaPixels, width, height, VK10.VK_FORMAT_R8G8B8A8_UNORM, VK10.VK_FILTER_NEAREST,
-                canvasLabel(width, height));
+        long id = upload(rgbaPixels, width, height, VK10.VK_FILTER_NEAREST, canvasLabel(width, height));
         canvasTextureIds.add(id);
         return new TextureData(id, width, height);
     }
@@ -209,15 +206,15 @@ public final class ImGuiVulkanBackend extends ImGuiBackend {
                 });
     }
 
-    private long upload(ByteBuffer rgba, int width, int height, int format, int filter, String what) {
+    private long upload(ByteBuffer rgba, int width, int height, int filter, String what) {
         VulkanTextures.Texture texture;
         try {
             long sampler = sampler(filter, what);
             if (descriptorSetLayout == VK10.VK_NULL_HANDLE) {
                 descriptorSetLayout = VulkanTextures.createDescriptorSetLayout(device, what);
             }
-            texture = VulkanTextures.upload(device, queueFamilyIndex, queue, rgba, width, height, format, sampler,
-                    descriptorSetLayout, what);
+            texture = VulkanTextures.upload(device, queueFamilyIndex, queue, rgba, width, height,
+                    VK10.VK_FORMAT_R8G8B8A8_SRGB, sampler, descriptorSetLayout, what);
         } catch (Throwable failure) {
             if (textures.isEmpty()) {
                 DeferredRelease.runAfterFailure(failure, this::destroySharedObjects);

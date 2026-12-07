@@ -96,7 +96,7 @@ Located in `.maister/docs/standards/components/`
 The nested `Builder` shape, dynamic `Supplier` properties, callbacks and their gated triggers, the enabled state with `disabledStyle`, and backend-consumed requests.
 
 #### Renderers and Styles (`standards/components/renderers-and-styles.md`)
-The renderer and style-applier shape, IDs, enabled and disabled drawing, input and mouse-transparency window flags, push/pop balance, textures, cross-frame input state helpers, and keyboard-focus registration.
+The renderer and style-applier shape, IDs, enabled and disabled drawing, input and mouse-transparency window flags, push/pop balance, colors, textures, cross-frame input state helpers, and keyboard-focus registration.
 
 ### Build Standards
 

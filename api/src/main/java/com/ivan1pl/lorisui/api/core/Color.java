@@ -4,7 +4,9 @@ package com.ivan1pl.lorisui.api.core;
  * An immutable RGBA color.
  * <p>
  * Each channel is a float in the range {@code 0..1}, where alpha {@code 0} is fully transparent and {@code 1} fully
- * opaque. A color can also be created from, and converted to, an {@code int} packed as {@code 0xAARRGGBB}.
+ * opaque. The red, green and blue channels are sRGB values, as stored in image files and shown by color pickers, so a
+ * color looks the same as that value in an image. A color can also be created from, and converted to, an {@code int}
+ * packed as {@code 0xAARRGGBB}.
  */
 public final class Color {
     /** Opaque red. */
