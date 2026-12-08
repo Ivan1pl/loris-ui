@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.function.IntBinaryOperator;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -14,64 +16,70 @@ import java.util.function.Supplier;
  * so the buttons fill the whole width. The content of the selected tab is shown below the tab bar. The first tab is
  * selected initially; clicking another tab's button, or calling {@link #setTabIndex(int)}, selects that tab.
  *
+ * <p>The size of the tabbed panel may change while it is shown, and the tab buttons follow its width. The label of a
+ * tab is created from the width and height of the tab's button when the tab bar is first drawn, and again each time
+ * the button's width has changed; between these calls the same label is shown.
+ *
  * <p>Create a tabbed panel with {@link #builder()}.
  */
 public class TabbedPanel implements Component {
-    private final int width;
-    private final int height;
+    private final IntBinaryOperator width;
+    private final IntBinaryOperator height;
     private final int tabBarHeight;
     private final Panel tabsPanel;
     private final List<Supplier<Component>> tabsContents;
     private volatile int tabIndex = 0;
 
-    private TabbedPanel(int width, int height, int tabBarHeight, List<BiFunction<Integer, Integer, Component>> tabs,
-                        List<Background> tabsBackgrounds, List<Background> tabsHoveredBackgrounds,
-                        List<Background> tabsActiveBackgrounds, List<Background> tabsSelectedBackground,
-                        List<Supplier<Component>> tabsContents) {
+    private TabbedPanel(IntBinaryOperator width, IntBinaryOperator height, int tabBarHeight,
+                        List<BiFunction<Integer, Integer, Component>> tabs, List<Background> tabsBackgrounds,
+                        List<Background> tabsHoveredBackgrounds, List<Background> tabsActiveBackgrounds,
+                        List<Background> tabsSelectedBackground, List<Supplier<Component>> tabsContents) {
         this.width = width;
         this.height = height;
         this.tabBarHeight = tabBarHeight;
+        this.tabsContents = tabsContents;
 
-        int baseTabWidth = width / tabs.size();
-        int remainder = width % tabs.size();
         var builder = Panel.panelBuilder(this::toString)
-                .size(width, tabBarHeight)
+                .size(width, (_, _) -> tabBarHeight)
                 .layout(Layout.HORIZONTAL);
         for (int i = 0; i < tabs.size(); ++i) {
             int tabIndex = i;
-            int tabWidth = i < remainder ? baseTabWidth + 1 : baseTabWidth;
+            TabLabel tabLabel = new TabLabel(tabs.get(i), tabBarHeight);
             builder.addContent(Button.buttonBuilder(() -> "btn_" + this + "_" + tabIndex)
-                    .size(tabWidth, tabBarHeight)
+                    .size((w, h) -> getTabWidth(tabIndex, w, h), (_, _) -> tabBarHeight)
                     .background(tabsBackgrounds.get(i))
                     .hoveredBackground(tabsHoveredBackgrounds.get(i))
                     .activeBackground(tabsActiveBackgrounds.get(i))
                     .disabledBackground(tabsSelectedBackground.get(i))
-                    .addContent(tabs.get(i).apply(tabWidth, tabBarHeight))
+                    .addContent((w, h) -> tabLabel.forWidth(getTabWidth(tabIndex, w, h)))
                     .enabled(() -> this.tabIndex != tabIndex)
                     .action(() -> setTabIndex(tabIndex))
                     .build());
         }
         this.tabsPanel = builder.build();
-
-        this.tabsContents = tabsContents;
     }
 
     /**
-     * Returns the width of the tabbed panel.
+     * Returns the width of the tabbed panel for the given screen size, evaluated on each call.
      *
+     * @param w screen width
+     * @param h screen height
      * @return the width, in pixels
      */
-    public int getWidth() {
-        return width;
+    public int getWidth(int w, int h) {
+        return width.applyAsInt(w, h);
     }
 
     /**
-     * Returns the total height of the tabbed panel, including the tab bar.
+     * Returns the total height of the tabbed panel, including the tab bar, for the given screen size, evaluated on
+     * each call.
      *
+     * @param w screen width
+     * @param h screen height
      * @return the height, in pixels
      */
-    public int getHeight() {
-        return height;
+    public int getHeight(int w, int h) {
+        return height.applyAsInt(w, h);
     }
 
     /**
@@ -127,6 +135,13 @@ public class TabbedPanel implements Component {
         this.tabIndex = tabIndex;
     }
 
+    private int getTabWidth(int index, int w, int h) {
+        int tabCount = tabsContents.size();
+        int panelWidth = getWidth(w, h);
+        int baseTabWidth = panelWidth / tabCount;
+        return index < panelWidth % tabCount ? baseTabWidth + 1 : baseTabWidth;
+    }
+
     /**
      * Returns a new builder for a tabbed panel.
      *
@@ -136,16 +151,38 @@ public class TabbedPanel implements Component {
         return new Builder();
     }
 
+    // Keeps the label between draws: backends recognize a component by its instance, so a label created anew for
+    // every draw would never be recognized as the one drawn before.
+    private static final class TabLabel {
+        private final BiFunction<Integer, Integer, Component> factory;
+        private final int height;
+        private Component label;
+        private int width;
+
+        private TabLabel(BiFunction<Integer, Integer, Component> factory, int height) {
+            this.factory = factory;
+            this.height = height;
+        }
+
+        private Component forWidth(int width) {
+            if (label == null || width != this.width) {
+                label = factory.apply(width, height);
+                this.width = width;
+            }
+            return label;
+        }
+    }
+
     /**
      * Builds a {@link TabbedPanel}. Obtain one with {@link TabbedPanel#builder()}.
      *
      * <p>At least one tab must be added with {@code addTab(...)}; {@link #build()} checks this. Set the size with
-     * {@link #size(int, int)}: the width defaults to 0 and the height to 30 pixels. The tab bar is 30 pixels high
-     * unless set with {@link #tabBarHeight(int)}.
+     * {@link #size(int, int) size(...)}: the width defaults to 0 and the height to 30 pixels. The tab bar is 30
+     * pixels high unless set with {@link #tabBarHeight(int)}.
      */
     public static class Builder {
-        private int width;
-        private int height = 30;
+        private IntBinaryOperator width = (_, _) -> 0;
+        private IntBinaryOperator height = (_, _) -> 30;
         private int tabBarHeight = 30;
         private final List<BiFunction<Integer, Integer, Component>> tabs = new ArrayList<>();
         private final List<Background> tabsBackgrounds = new ArrayList<>();
@@ -157,15 +194,43 @@ public class TabbedPanel implements Component {
         private Builder() {}
 
         /**
-         * Sets the size of the tabbed panel.
+         * Sets a fixed size of the tabbed panel.
          *
          * @param width  the width, in pixels
          * @param height the total height, including the tab bar, in pixels
          * @return this builder
          */
         public Builder size(int width, int height) {
-            this.width = width;
-            this.height = height;
+            return size((_, _) -> width, (_, _) -> height);
+        }
+
+        /**
+         * Sets the size of the tabbed panel from suppliers, evaluated each time the tabbed panel is drawn.
+         *
+         * @param width  supplies the width, in pixels; must not be null
+         * @param height supplies the total height, including the tab bar, in pixels; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code width} or {@code height} is {@code null}
+         */
+        public Builder size(IntSupplier width, IntSupplier height) {
+            Objects.requireNonNull(width, "width");
+            Objects.requireNonNull(height, "height");
+            return size((_, _) -> width.getAsInt(), (_, _) -> height.getAsInt());
+        }
+
+        /**
+         * Sets the size of the tabbed panel as functions of the screen width and height, evaluated each time the
+         * tabbed panel is drawn.
+         *
+         * @param width  computes the width, in pixels, from the screen width and height; must not be null
+         * @param height computes the total height, including the tab bar, in pixels, from the screen width and
+         *               height; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code width} or {@code height} is {@code null}
+         */
+        public Builder size(IntBinaryOperator width, IntBinaryOperator height) {
+            this.width = Objects.requireNonNull(width, "width");
+            this.height = Objects.requireNonNull(height, "height");
             return this;
         }
 
@@ -184,8 +249,9 @@ public class TabbedPanel implements Component {
          * Adds a tab with fixed content, after any tabs added before.
          *
          * @param tabLabel                   creates the content of the tab's button, such as a {@link Text} label,
-         *                                   from the button's width and height in pixels; called once, when the
-         *                                   tabbed panel is built; must not be null
+         *                                   from the button's width and height in pixels, as described in the
+         *                                   {@linkplain TabbedPanel class description}; must not be null and must
+         *                                   not return {@code null}
          * @param tabLabelBackground         background of the tab's button, or {@code null} for no background
          * @param tabLabelHoveredBackground  background of the button while the pointer is over it, or {@code null}
          *                                   to use {@code tabLabelBackground}
@@ -210,8 +276,9 @@ public class TabbedPanel implements Component {
          * each time the tab is drawn.
          *
          * @param tabLabel                   creates the content of the tab's button, such as a {@link Text} label,
-         *                                   from the button's width and height in pixels; called once, when the
-         *                                   tabbed panel is built; must not be null
+         *                                   from the button's width and height in pixels, as described in the
+         *                                   {@linkplain TabbedPanel class description}; must not be null and must
+         *                                   not return {@code null}
          * @param tabLabelBackground         background of the tab's button, or {@code null} for no background
          * @param tabLabelHoveredBackground  background of the button while the pointer is over it, or {@code null}
          *                                   to use {@code tabLabelBackground}

@@ -21,7 +21,7 @@ public class TabbedPanelRenderer extends Renderer<TabbedPanel> {
                        boolean ignoreMouseInput) {
         String id = component + "_tabbed_panel";
         int flags = FLAGS_CHILD | WindowInputFlags.of(enableInput, ignoreMouseInput);
-        ImGui.beginChild(id, component.getWidth(), component.getHeight(), false, flags);
+        ImGui.beginChild(id, component.getWidth(w, h), component.getHeight(w, h), false, flags);
         rendererProvider.getRenderer(component.getTabsPanel()).render(
                 component.getTabsPanel(), w, h, rendererProvider, bundleKeyResolver, false, enableInput,
                 ignoreMouseInput);

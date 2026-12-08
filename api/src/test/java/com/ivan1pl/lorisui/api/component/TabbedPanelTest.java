@@ -7,6 +7,8 @@ import org.junit.jupiter.api.function.Executable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.IntBinaryOperator;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 class TabbedPanelTest {
@@ -91,11 +93,126 @@ class TabbedPanelTest {
 
         List<Integer> buttonWidths = new ArrayList<>();
         for (int i = 0; i < 4; ++i) {
-            buttonWidths.add(tabButton(tabbedPanel, i).getWidth(800, 600));
+            Button button = tabButton(tabbedPanel, i);
+            buttonWidths.add(button.getWidth(800, 600));
+            tabLabel(button, 800, 600);
         }
         Assertions.assertAll(
                 () -> Assertions.assertEquals(List.of(143, 143, 142, 142), buttonWidths),
                 () -> Assertions.assertEquals(List.of(143, 143, 142, 142), labelWidths));
+    }
+
+    @Test
+    void shouldUseDefaultSizeWhenSizeNotSet() {
+        TabbedPanel tabbedPanel = TabbedPanel.builder()
+                .addTab(LABEL, null, null, null, null, Spacer.builder().build())
+                .build();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(0, tabbedPanel.getWidth(800, 600)),
+                () -> Assertions.assertEquals(30, tabbedPanel.getHeight(800, 600)));
+    }
+
+    @Test
+    void shouldKeepFixedSizeForEveryScreenSize() {
+        TabbedPanel tabbedPanel = threeTabs();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(300, tabbedPanel.getWidth(800, 600)),
+                () -> Assertions.assertEquals(200, tabbedPanel.getHeight(800, 600)),
+                () -> Assertions.assertEquals(300, tabbedPanel.getWidth(1920, 1080)),
+                () -> Assertions.assertEquals(200, tabbedPanel.getHeight(1920, 1080)));
+    }
+
+    @Test
+    void shouldEvaluateSizeSuppliersOnEachCall() {
+        int[] size = {300, 200};
+        TabbedPanel tabbedPanel = TabbedPanel.builder()
+                .size(() -> size[0], () -> size[1])
+                .addTab(LABEL, null, null, null, null, Spacer.builder().build())
+                .build();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(300, tabbedPanel.getWidth(800, 600)),
+                () -> Assertions.assertEquals(200, tabbedPanel.getHeight(800, 600)));
+        size[0] = 400;
+        size[1] = 250;
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(400, tabbedPanel.getWidth(800, 600)),
+                () -> Assertions.assertEquals(250, tabbedPanel.getHeight(800, 600)));
+    }
+
+    @Test
+    void shouldComputeSizeFromScreenSize() {
+        TabbedPanel tabbedPanel = TabbedPanel.builder()
+                .size((w, _) -> w / 2, (_, h) -> h / 3)
+                .addTab(LABEL, null, null, null, null, Spacer.builder().build())
+                .build();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(400, tabbedPanel.getWidth(800, 600)),
+                () -> Assertions.assertEquals(200, tabbedPanel.getHeight(800, 600)),
+                () -> Assertions.assertEquals(960, tabbedPanel.getWidth(1920, 1080)),
+                () -> Assertions.assertEquals(360, tabbedPanel.getHeight(1920, 1080)));
+    }
+
+    @Test
+    void shouldSizeTabBarAndTabButtonsFromTabbedPanelWidth() {
+        Component contents = Spacer.builder().build();
+        TabbedPanel tabbedPanel = TabbedPanel.builder()
+                .size((w, _) -> w / 2, (_, h) -> h / 3)
+                .tabBarHeight(40)
+                .addTab(LABEL, null, null, null, null, contents)
+                .addTab(LABEL, null, null, null, null, contents)
+                .addTab(LABEL, null, null, null, null, contents)
+                .build();
+        Panel tabsPanel = tabbedPanel.getTabsPanel();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(400, tabsPanel.getWidth(800, 600)),
+                () -> Assertions.assertEquals(40, tabsPanel.getHeight(800, 600)),
+                () -> Assertions.assertEquals(134, tabButton(tabbedPanel, 0).getWidth(800, 600)),
+                () -> Assertions.assertEquals(133, tabButton(tabbedPanel, 1).getWidth(800, 600)),
+                () -> Assertions.assertEquals(133, tabButton(tabbedPanel, 2).getWidth(800, 600)),
+                () -> Assertions.assertEquals(40, tabButton(tabbedPanel, 0).getHeight(800, 600)),
+                () -> Assertions.assertEquals(320, tabButton(tabbedPanel, 0).getWidth(1920, 1080)));
+    }
+
+    @Test
+    void shouldCreateTabLabelAgainOnlyWhenTabButtonWidthChanges() {
+        List<String> labelSizes = new ArrayList<>();
+        TabbedPanel tabbedPanel = TabbedPanel.builder()
+                .size((w, _) -> w / 2, (_, h) -> h / 3)
+                .tabBarHeight(40)
+                .addTab((width, height) -> {
+                    labelSizes.add(width + "x" + height);
+                    return Spacer.builder().build();
+                }, null, null, null, null, Spacer.builder().build())
+                .build();
+        Button button = tabButton(tabbedPanel, 0);
+
+        Assertions.assertEquals(List.of(), labelSizes);
+        Component first = tabLabel(button, 800, 600);
+        Component sameWidth = tabLabel(button, 800, 900);
+        Component resized = tabLabel(button, 1920, 1080);
+        Assertions.assertAll(
+                () -> Assertions.assertSame(first, sameWidth),
+                () -> Assertions.assertNotSame(first, resized),
+                () -> Assertions.assertSame(resized, tabLabel(button, 1920, 1080)),
+                () -> Assertions.assertEquals(List.of("400x40", "960x40"), labelSizes));
+    }
+
+    @Test
+    void shouldRejectNullSize() {
+        TabbedPanel.Builder builder = TabbedPanel.builder();
+        IntSupplier supplier = () -> 0;
+        IntBinaryOperator function = (_, _) -> 0;
+
+        Assertions.assertAll(
+                () -> assertNullPointer("width", () -> builder.size(null, supplier)),
+                () -> assertNullPointer("height", () -> builder.size(supplier, null)),
+                () -> assertNullPointer("width", () -> builder.size(null, function)),
+                () -> assertNullPointer("height", () -> builder.size(function, null)));
     }
 
     @Test
@@ -130,6 +247,10 @@ class TabbedPanelTest {
             return button;
         }
         throw new AssertionError("Tab " + index + " is not a Button: " + tab);
+    }
+
+    private static Component tabLabel(Button button, int w, int h) {
+        return button.getContent().get(0).apply(w, h);
     }
 
     private static void assertNullPointer(String expectedMessage, Executable executable) {
