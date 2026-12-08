@@ -27,19 +27,22 @@ import java.util.function.Supplier;
  * not fit is clipped, or scrolls inside the padded area. When the left and right padding together reach the panel's
  * width, or the top and bottom padding together reach its height, the content is not shown, or only partly.
  *
- * <p>Content taller than the panel's content area scrolls vertically. An application reads how far it is scrolled
- * with {@link #getScrollPosition()} and requests a position with {@link #setScrollPosition(float)}. All scroll
- * position methods may be called from any thread, and none of them blocks. The following cases are accepted:
+ * <p>Content that does not fit in the panel's content area scrolls in the panel's {@link ScrollDirection}, set with
+ * the builder's {@code scrollDirection(...)}: vertically by default. An application reads how far the content is
+ * scrolled with {@link #getVerticalScrollPosition()} and {@link #getHorizontalScrollPosition()} and requests a
+ * position with {@link #setVerticalScrollPosition(float)} and {@link #setHorizontalScrollPosition(float)}. The two
+ * directions are independent: each has its own position and its own pending request. All scroll position methods may
+ * be called from any thread, and none of them blocks. The following cases are accepted, in each direction:
  * <ul>
- *     <li>A user who drags or clicks the panel's scrollbar while a request is being applied overrides the request,
- *     which is then dropped. The mouse wheel and keyboard scrolling of the panel have no effect while a request is
- *     being applied, which normally lasts one to three frames.</li>
- *     <li>A request that is never reached, because the content or the panel changes height in every frame, stays
+ *     <li>A user who drags or clicks the scrollbar of a direction while a request for that direction is being
+ *     applied overrides the request, which is then dropped. The mouse wheel and keyboard scrolling of the panel have
+ *     no effect in that direction while a request is being applied, which normally lasts one to three frames.</li>
+ *     <li>A request that is never reached, because the content or the panel changes size in every frame, stays
  *     pending. It is applied each time the panel is drawn until a newer request replaces it or the user drags the
- *     scrollbar. A request renewed in every frame, for example by calling {@code setScrollPosition(1f)} in each
- *     frame to keep a log at the bottom, is never cleared either, because each renewal is a new request that is
+ *     scrollbar. A request renewed in every frame, for example by calling {@code setVerticalScrollPosition(1f)} in
+ *     each frame to keep a log at the bottom, is never cleared either, because each renewal is a new request that is
  *     judged afresh. The panel then stays pinned at the requested position, and the mouse wheel and keyboard
- *     scrolling of it have no effect. Request the position once per content change instead.</li>
+ *     scrolling of it have no effect in that direction. Request the position once per content change instead.</li>
  *     <li>The backend clears a request once it is reached or dropped. A request made from another thread at that
  *     moment may be lost. The backend clears requests on the host's UI thread, so a request made on that thread is
  *     not lost this way.</li>
@@ -56,7 +59,6 @@ import java.util.function.Supplier;
  *     position on the instance that is drawn.</li>
  *     <li>When the same instance is drawn more than once in a frame, the last draw is reported, and the first draw
  *     that can apply a request consumes it.</li>
- *     <li>Only the vertical scroll position is reported and can be requested.</li>
  * </ul>
  *
  * <p>A panel runs its hover action, set with the builder's {@code hoverAction(...)}, with {@code true} when the pointer
@@ -75,7 +77,7 @@ import java.util.function.Supplier;
  * such as a button, takes mouse input unless it ignores mouse input itself. The pointer over such a nested panel
  * hovers the panel that ignores mouse input too, which then runs its hover action and shows its tooltip; over the rest
  * of the panel it hovers what is below. Keyboard input is not affected: the components inside the panel still take
- * the keyboard focus and are activated with the keyboard, and {@link #setScrollPosition(float)} still scrolls it. A
+ * the keyboard focus and are activated with the keyboard, and a requested scroll position still scrolls it. A
  * {@link ModalPopup} that ignores mouse input still blocks the input to everything behind it, and a click that
  * passes through a {@link Popup} counts as a click outside it, so the popup closes.
  *
@@ -97,20 +99,22 @@ public class Panel implements Component {
     private final List<IntBiFunction<Component>> content;
     private final List<Style> styles;
     private final Supplier<Panel> tooltip;
-    private final boolean scrollable;
+    private final ScrollDirection scrollDirection;
+    private final boolean grabsMouseWheel;
     private final boolean ignoreMouseInput;
     private final int paddingTop;
     private final int paddingBottom;
     private final int paddingLeft;
     private final int paddingRight;
     private final HoverAction hoverAction;
-    private final ScrollState scrollState = new ScrollState();
+    private final ScrollState verticalScrollState = new ScrollState();
+    private final ScrollState horizontalScrollState = new ScrollState();
 
     Panel(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
           IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
-          List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip, boolean scrollable,
-          boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
-          HoverAction hoverAction) {
+          List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
+          ScrollDirection scrollDirection, boolean grabsMouseWheel, boolean ignoreMouseInput, int paddingTop,
+          int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction) {
         this.id = id;
         this.x = x;
         this.y = y;
@@ -122,7 +126,8 @@ public class Panel implements Component {
         this.content = Collections.unmodifiableList(content);
         this.styles = Collections.unmodifiableList(styles);
         this.tooltip = tooltip;
-        this.scrollable = scrollable;
+        this.scrollDirection = scrollDirection;
+        this.grabsMouseWheel = grabsMouseWheel;
         this.ignoreMouseInput = ignoreMouseInput;
         this.paddingTop = paddingTop;
         this.paddingBottom = paddingBottom;
@@ -241,13 +246,43 @@ public class Panel implements Component {
     }
 
     /**
-     * Returns whether the panel's content may be scrolled, for example with the mouse wheel, when it does not fit in
-     * the panel. Backends that lack the feature may ignore this setting.
+     * Returns the directions in which the panel scrolls content that does not fit in its content area. Backends that
+     * lack the feature may ignore this setting.
      *
-     * @return {@code true} when the panel is scrollable
+     * @return the scroll direction; never {@code null}
      */
+    public ScrollDirection getScrollDirection() {
+        return scrollDirection;
+    }
+
+    /**
+     * Returns whether the panel grabs the mouse wheel while the pointer is over it. A panel that grabs the mouse
+     * wheel is scrolled with it, in its {@linkplain #getScrollDirection() scroll direction}, and the host keeps
+     * mouse wheel motion over the panel from whatever is below the UI, such as the game. A panel that does not grab
+     * it is not scrolled with the mouse wheel, and that motion reaches the game instead, for example to zoom its
+     * camera; its scrollbars and requested scroll positions still scroll it.
+     *
+     * <p>Only the setting of a panel listed directly in a screen's component tree is used, and it applies to that
+     * panel and to every panel inside it; the setting of a nested panel has no effect. An enabled {@link Canvas}
+     * takes the mouse wheel itself, whatever the setting of the panel that contains it. A panel that
+     * {@linkplain #isIgnoreMouseInput() ignores mouse input} never grabs the mouse wheel. Backends that lack the
+     * feature may ignore this setting.
+     *
+     * @return {@code true} when the panel grabs the mouse wheel
+     */
+    public boolean isGrabsMouseWheel() {
+        return grabsMouseWheel;
+    }
+
+    /**
+     * Returns whether the panel grabs the mouse wheel while the pointer is over it.
+     *
+     * @return {@code true} when the panel grabs the mouse wheel
+     * @deprecated use {@link #isGrabsMouseWheel()} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
     public boolean isScrollable() {
-        return scrollable;
+        return isGrabsMouseWheel();
     }
 
     /**
@@ -265,19 +300,20 @@ public class Panel implements Component {
      * 0.0 at the top to 1.0 at the bottom.
      *
      * <p>The value is updated each time the panel is drawn and is that of its most recent draw. It is 0.0 before the
-     * panel is first drawn and while its content fits in the panel. While the panel is not drawn, for example while
-     * it is closed, in a tab that is not selected or a popup that is not open, and after the host releases the UI, it
+     * panel is first drawn, while its content fits in the panel and while the panel does not
+     * {@linkplain #getScrollDirection() scroll} vertically. While the panel is not drawn, for example while it is
+     * closed, in a tab that is not selected or a popup that is not open, and after the host releases the UI, it
      * keeps its last value until the panel is drawn again.
      *
-     * @return the scroll position, from 0.0 (top) to 1.0 (bottom)
+     * @return the vertical scroll position, from 0.0 (top) to 1.0 (bottom)
      */
-    public float getScrollPosition() {
-        return scrollState.getPosition();
+    public float getVerticalScrollPosition() {
+        return verticalScrollState.getPosition();
     }
 
     /**
      * Requests that the panel's content be scrolled vertically to the given position, from 0.0 at the top to 1.0 at
-     * the bottom. The request is stamped with {@link System#nanoTime()} and replaces a pending one.
+     * the bottom. The request is stamped with {@link System#nanoTime()} and replaces a pending vertical one.
      *
      * <p><b>When a request is applied.</b> A request is applied the first time the panel is drawn after it was drawn
      * in each of the two frames before, because only then is the size of its content known. A panel that is already
@@ -289,77 +325,240 @@ public class Panel implements Component {
      * drawn, until the panel has reached the requested position for its content as drawn after the request. Content
      * changed before the request is therefore taken into account, and a panel whose content grows, or that gets
      * smaller, while the request is pending still ends at the requested position once its size settles. A request
-     * made while the content fits in the panel, or for the position the panel is already at, is dropped without
-     * effect once the panel has been drawn in two consecutive frames after it. {@link #getScrollPosition()} reports
-     * the result from the frame in which the request is applied.
+     * made while the content fits in the panel, while the panel does not {@linkplain #getScrollDirection() scroll}
+     * vertically, or for the position the panel is already at, is dropped without effect once the panel has been
+     * drawn in two consecutive frames after it. {@link #getVerticalScrollPosition()} reports the result from the
+     * frame in which the request is applied.
      *
-     * <p>The request works whether or not the panel is {@linkplain #isScrollable() scrollable}. The backend clears a
-     * request only while its stamp is unchanged, so a request renewed in the meantime is kept, apart from the race
-     * that the {@linkplain Panel class description} explains. The class description also covers user scrolling while
-     * a request is applied, requests that are never reached and the whole-pixel rounding of the result.
+     * <p>The backend clears a request only while its stamp is unchanged, so a request renewed in the meantime is
+     * kept, apart from the race that the {@linkplain Panel class description} explains. The class description also
+     * covers user scrolling while a request is applied, requests that are never reached and the whole-pixel rounding
+     * of the result.
      *
      * @param position the position to scroll to, from 0.0 (top) to 1.0 (bottom)
      * @throws IllegalArgumentException if {@code position} is NaN or not in the range 0.0 to 1.0
      */
-    public void setScrollPosition(float position) {
+    public void setVerticalScrollPosition(float position) {
         checkScrollPosition(position);
-        scrollState.request(position);
+        verticalScrollState.request(position);
     }
 
     /**
-     * Returns whether a request made with {@link #setScrollPosition(float)} is pending. Backends call this to apply
-     * and clear requests; applications normally do not.
+     * Returns whether a request made with {@link #setVerticalScrollPosition(float)} is pending. Backends call this to
+     * apply and clear requests; applications normally do not.
      *
-     * @return {@code true} while a request is pending
+     * @return {@code true} while a vertical request is pending
      */
-    public boolean requestsScrollPosition() {
-        return scrollState.isRequested();
+    public boolean requestsVerticalScrollPosition() {
+        return verticalScrollState.isRequested();
     }
 
     /**
-     * Returns the position of the most recent {@link #setScrollPosition(float)} call. The value is meaningful while
-     * {@link #requestsScrollPosition()} is {@code true}, and is 0.0 before the first request. Backends call this to
-     * apply a pending request, after reading {@link #getScrollPositionRequestTime()}, so that the value belongs to
-     * the request with that stamp or to a later one; applications normally do not.
+     * Returns the position of the most recent {@link #setVerticalScrollPosition(float)} call. The value is meaningful
+     * while {@link #requestsVerticalScrollPosition()} is {@code true}, and is 0.0 before the first request. Backends
+     * call this to apply a pending request, after reading {@link #getVerticalScrollPositionRequestTime()}, so that
+     * the value belongs to the request with that stamp or to a later one; applications normally do not.
      *
-     * @return the requested position, from 0.0 (top) to 1.0 (bottom)
+     * @return the requested vertical position, from 0.0 (top) to 1.0 (bottom)
      */
-    public float getRequestedScrollPosition() {
-        return scrollState.getRequestedPosition();
+    public float getRequestedVerticalScrollPosition() {
+        return verticalScrollState.getRequestedPosition();
     }
 
     /**
-     * Returns the {@link System#nanoTime()} value of the most recent {@link #setScrollPosition(float)} call. The
-     * value is meaningful while {@link #requestsScrollPosition()} is {@code true}, and is {@code 0} before the first
-     * request. Backends call this to drop stale requests; applications normally do not.
+     * Returns the {@link System#nanoTime()} value of the most recent {@link #setVerticalScrollPosition(float)} call.
+     * The value is meaningful while {@link #requestsVerticalScrollPosition()} is {@code true}, and is {@code 0}
+     * before the first request. Backends call this to drop stale requests; applications normally do not.
      *
-     * @return the time stamp of the most recent scroll position request, or {@code 0} if none was made
+     * @return the time stamp of the most recent vertical scroll position request, or {@code 0} if none was made
      */
-    public long getScrollPositionRequestTime() {
-        return scrollState.getRequestTime();
+    public long getVerticalScrollPositionRequestTime() {
+        return verticalScrollState.getRequestTime();
     }
 
     /**
-     * Clears a pending scroll position request, keeping its position and stamp. Backends call this once a request is
-     * reached or dropped; applications normally do not.
+     * Clears a pending vertical scroll position request, keeping its position and stamp. Backends call this once a
+     * request is reached or dropped; applications normally do not.
      */
-    public void clearScrollPositionRequest() {
-        scrollState.clear();
+    public void clearVerticalScrollPositionRequest() {
+        verticalScrollState.clear();
     }
 
     /**
-     * Records the panel's current scroll position. Backends call this each time the panel is drawn.
+     * Records the panel's current vertical scroll position. Backends call this each time the panel is drawn.
      *
      * <p>Applications normally do not call it: it does not scroll the panel, which
-     * {@link #setScrollPosition(float)} does. A value set by an application is reported by
-     * {@link #getScrollPosition()} until the panel is next drawn.
+     * {@link #setVerticalScrollPosition(float)} does. A value set by an application is reported by
+     * {@link #getVerticalScrollPosition()} until the panel is next drawn.
      *
-     * @param position the scroll position, from 0.0 (top) to 1.0 (bottom)
+     * @param position the vertical scroll position, from 0.0 (top) to 1.0 (bottom)
      * @throws IllegalArgumentException if {@code position} is NaN or not in the range 0.0 to 1.0
      */
-    public void reportScrollPosition(float position) {
+    public void reportVerticalScrollPosition(float position) {
         checkScrollPosition(position);
-        scrollState.report(position);
+        verticalScrollState.report(position);
+    }
+
+    /**
+     * Returns how far the panel's content is scrolled horizontally: the scroll offset divided by the scroll range,
+     * from 0.0 at the left to 1.0 at the right. The value is updated and kept like the
+     * {@linkplain #getVerticalScrollPosition() vertical scroll position}, and is 0.0 in the same cases, here while
+     * the panel does not scroll horizontally.
+     *
+     * @return the horizontal scroll position, from 0.0 (left) to 1.0 (right)
+     */
+    public float getHorizontalScrollPosition() {
+        return horizontalScrollState.getPosition();
+    }
+
+    /**
+     * Requests that the panel's content be scrolled horizontally to the given position, from 0.0 at the left to 1.0
+     * at the right. The request is stamped with {@link System#nanoTime()} and replaces a pending horizontal one; a
+     * vertical request is not affected. It is applied and cleared as described for
+     * {@link #setVerticalScrollPosition(float)}, in the horizontal direction, and
+     * {@link #getHorizontalScrollPosition()} reports the result.
+     *
+     * @param position the position to scroll to, from 0.0 (left) to 1.0 (right)
+     * @throws IllegalArgumentException if {@code position} is NaN or not in the range 0.0 to 1.0
+     */
+    public void setHorizontalScrollPosition(float position) {
+        checkScrollPosition(position);
+        horizontalScrollState.request(position);
+    }
+
+    /**
+     * Returns whether a request made with {@link #setHorizontalScrollPosition(float)} is pending. Backends call this
+     * to apply and clear requests; applications normally do not.
+     *
+     * @return {@code true} while a horizontal request is pending
+     */
+    public boolean requestsHorizontalScrollPosition() {
+        return horizontalScrollState.isRequested();
+    }
+
+    /**
+     * Returns the position of the most recent {@link #setHorizontalScrollPosition(float)} call. The value is
+     * meaningful while {@link #requestsHorizontalScrollPosition()} is {@code true}, and is 0.0 before the first
+     * request. Backends call this to apply a pending request, after reading
+     * {@link #getHorizontalScrollPositionRequestTime()}, so that the value belongs to the request with that stamp or
+     * to a later one; applications normally do not.
+     *
+     * @return the requested horizontal position, from 0.0 (left) to 1.0 (right)
+     */
+    public float getRequestedHorizontalScrollPosition() {
+        return horizontalScrollState.getRequestedPosition();
+    }
+
+    /**
+     * Returns the {@link System#nanoTime()} value of the most recent {@link #setHorizontalScrollPosition(float)}
+     * call. The value is meaningful while {@link #requestsHorizontalScrollPosition()} is {@code true}, and is
+     * {@code 0} before the first request. Backends call this to drop stale requests; applications normally do not.
+     *
+     * @return the time stamp of the most recent horizontal scroll position request, or {@code 0} if none was made
+     */
+    public long getHorizontalScrollPositionRequestTime() {
+        return horizontalScrollState.getRequestTime();
+    }
+
+    /**
+     * Clears a pending horizontal scroll position request, keeping its position and stamp. Backends call this once a
+     * request is reached or dropped; applications normally do not.
+     */
+    public void clearHorizontalScrollPositionRequest() {
+        horizontalScrollState.clear();
+    }
+
+    /**
+     * Records the panel's current horizontal scroll position. Backends call this each time the panel is drawn.
+     *
+     * <p>Applications normally do not call it: it does not scroll the panel, which
+     * {@link #setHorizontalScrollPosition(float)} does. A value set by an application is reported by
+     * {@link #getHorizontalScrollPosition()} until the panel is next drawn.
+     *
+     * @param position the horizontal scroll position, from 0.0 (left) to 1.0 (right)
+     * @throws IllegalArgumentException if {@code position} is NaN or not in the range 0.0 to 1.0
+     */
+    public void reportHorizontalScrollPosition(float position) {
+        checkScrollPosition(position);
+        horizontalScrollState.report(position);
+    }
+
+    /**
+     * Returns how far the panel's content is scrolled vertically.
+     *
+     * @return the vertical scroll position, from 0.0 (top) to 1.0 (bottom)
+     * @deprecated use {@link #getVerticalScrollPosition()} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public float getScrollPosition() {
+        return getVerticalScrollPosition();
+    }
+
+    /**
+     * Requests that the panel's content be scrolled vertically to the given position.
+     *
+     * @param position the position to scroll to, from 0.0 (top) to 1.0 (bottom)
+     * @throws IllegalArgumentException if {@code position} is NaN or not in the range 0.0 to 1.0
+     * @deprecated use {@link #setVerticalScrollPosition(float)} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public void setScrollPosition(float position) {
+        setVerticalScrollPosition(position);
+    }
+
+    /**
+     * Returns whether a vertical scroll position request is pending.
+     *
+     * @return {@code true} while a vertical request is pending
+     * @deprecated use {@link #requestsVerticalScrollPosition()} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public boolean requestsScrollPosition() {
+        return requestsVerticalScrollPosition();
+    }
+
+    /**
+     * Returns the position of the most recent vertical scroll position request.
+     *
+     * @return the requested vertical position, from 0.0 (top) to 1.0 (bottom)
+     * @deprecated use {@link #getRequestedVerticalScrollPosition()} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public float getRequestedScrollPosition() {
+        return getRequestedVerticalScrollPosition();
+    }
+
+    /**
+     * Returns the time stamp of the most recent vertical scroll position request.
+     *
+     * @return the time stamp of the most recent vertical scroll position request, or {@code 0} if none was made
+     * @deprecated use {@link #getVerticalScrollPositionRequestTime()} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public long getScrollPositionRequestTime() {
+        return getVerticalScrollPositionRequestTime();
+    }
+
+    /**
+     * Clears a pending vertical scroll position request.
+     *
+     * @deprecated use {@link #clearVerticalScrollPositionRequest()} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public void clearScrollPositionRequest() {
+        clearVerticalScrollPositionRequest();
+    }
+
+    /**
+     * Records the panel's current vertical scroll position.
+     *
+     * @param position the vertical scroll position, from 0.0 (top) to 1.0 (bottom)
+     * @throws IllegalArgumentException if {@code position} is NaN or not in the range 0.0 to 1.0
+     * @deprecated use {@link #reportVerticalScrollPosition(float)} instead
+     */
+    @Deprecated(since = "1.1", forRemoval = true)
+    public void reportScrollPosition(float position) {
+        reportVerticalScrollPosition(position);
     }
 
     /**
@@ -473,7 +672,8 @@ public class Panel implements Component {
         private final List<IntBiFunction<Component>> content = new ArrayList<>();
         private final List<Style> styles = new ArrayList<>();
         private Supplier<Panel> tooltip = () -> null;
-        private boolean scrollable = true;
+        private ScrollDirection scrollDirection = ScrollDirection.VERTICAL;
+        private boolean grabsMouseWheel = true;
         private boolean ignoreMouseInput = false;
         private int paddingTop = 0;
         private int paddingBottom = 0;
@@ -762,17 +962,43 @@ public class Panel implements Component {
         }
 
         /**
-         * Sets whether the panel's content may be scrolled, for example with the mouse wheel, when it does not fit
-         * in the panel. Defaults to {@code true}. Backends that lack the feature may ignore this setting. It does not
-         * affect {@link Panel#setScrollPosition(float)}.
+         * Sets the directions in which the panel scrolls content that does not fit in its content area. Defaults to
+         * {@link ScrollDirection#VERTICAL}. Backends that lack the feature may ignore this setting.
          *
-         * @param scrollable {@code true} to make the panel scrollable
+         * @param scrollDirection the scroll direction; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code scrollDirection} is {@code null}
+         */
+        @SuppressWarnings("unchecked")
+        public BuilderType scrollDirection(ScrollDirection scrollDirection) {
+            this.scrollDirection = Objects.requireNonNull(scrollDirection, "scrollDirection");
+            return (BuilderType) this;
+        }
+
+        /**
+         * Sets whether the panel grabs the mouse wheel while the pointer is over it, as described for
+         * {@link Panel#isGrabsMouseWheel()}. Defaults to {@code true}. Backends that lack the feature may ignore
+         * this setting.
+         *
+         * @param grabsMouseWheel {@code true} to make the panel grab the mouse wheel
          * @return this builder
          */
         @SuppressWarnings("unchecked")
-        public BuilderType scrollable(boolean scrollable) {
-            this.scrollable = scrollable;
+        public BuilderType grabsMouseWheel(boolean grabsMouseWheel) {
+            this.grabsMouseWheel = grabsMouseWheel;
             return (BuilderType) this;
+        }
+
+        /**
+         * Sets whether the panel grabs the mouse wheel while the pointer is over it.
+         *
+         * @param scrollable {@code true} to make the panel grab the mouse wheel
+         * @return this builder
+         * @deprecated use {@link #grabsMouseWheel(boolean)} instead
+         */
+        @Deprecated(since = "1.1", forRemoval = true)
+        public BuilderType scrollable(boolean scrollable) {
+            return grabsMouseWheel(scrollable);
         }
 
         /**
@@ -920,7 +1146,8 @@ public class Panel implements Component {
             Objects.requireNonNull(width, "width");
             Objects.requireNonNull(height, "height");
             return factory.createNew(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                    scrollable, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight, hoverAction);
+                    scrollDirection, grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft,
+                    paddingRight, hoverAction);
         }
 
         private static void requireNonNegative(int value, String label) {
@@ -933,9 +1160,9 @@ public class Panel implements Component {
             PanelType createNew(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                                 IntBinaryOperator height, Layout layout, Supplier<Background> background,
                                 Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
-                                Supplier<Panel> tooltip, boolean scrollable, boolean ignoreMouseInput,
-                                int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
-                                HoverAction hoverAction);
+                                Supplier<Panel> tooltip, ScrollDirection scrollDirection,
+                                boolean grabsMouseWheel, boolean ignoreMouseInput, int paddingTop,
+                                int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction);
         }
     }
 
@@ -945,7 +1172,8 @@ public class Panel implements Component {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional: the panel is placed at (0, 0), arranges its content vertically, has no background, no tooltip and
-     * no styles, has no padding, is shown, is scrollable, takes mouse input and does nothing when hovered.
+     * no styles, has no padding, is shown, scrolls vertically, grabs the mouse wheel, takes mouse input and does
+     * nothing when hovered.
      */
     public static class Builder extends BaseBuilder<Panel, Builder> {
         private Builder(Supplier<String> id) {

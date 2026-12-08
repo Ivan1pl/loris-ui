@@ -189,6 +189,26 @@ On `ExampleScrollScreen` (reached through "Scroll" on `ExampleFocusScreen`), on 
 
 The panel scroll position checks have not been verified yet (pending the first manual pass).
 
+## Panel Scroll Direction
+
+What this covers: the four `ScrollDirection` values against a real Dear ImGui context (which scrollbars are shown, which way the wheel scrolls, what is clipped), the wheel take-over of a panel that scrolls only horizontally, and the horizontal scroll position.
+
+On `ExampleScrollScreen`, on all six examples. The strip is the row of cells "Cell 1" to "Cell 12" at the top of the vertical panel (scroll that panel to the top to see it). Below the vertical panel are two panels with the same six rows "Row 1 start ... end 1" to "Row 6 start ... end 6", wider and taller than the panels: the left one scrolls both ways, the right one does not scroll. The label below them reads "Strip:" with the strip's horizontal position, and "Both:" and "None:" with the horizontal, then the vertical position of the two panels.
+
+1. Scrollbars: the strip has a horizontal scrollbar and no vertical one; the vertical panel has a vertical scrollbar only; the left panel has both; the right panel has none and shows only the start of rows 1 to 3.
+2. The wheel over the strip scrolls it sideways (down or toward the user scrolls right), the "Strip:" value follows, and the vertical panel around it stays in place, also with the strip at either end. Nothing in the strip or around it moves up or down by a pixel while the wheel turns.
+3. Wheel lock: with the pointer over the lines below the strip, turn the wheel up without pause until the strip slides under the pointer and beyond: the vertical panel keeps scrolling and the strip does not move sideways. After a pause of a second, the wheel over the strip scrolls the strip again.
+4. A drag of the strip's scrollbar scrolls it and updates the "Strip:" value.
+5. The wheel over the left panel scrolls it up and down, Shift with the wheel scrolls it sideways, and both scrollbars can be dragged; the two "Both:" values follow.
+6. The wheel over the right panel, and Shift with the wheel, do not move its rows, and the "None:" values stay at 0.00, 0.00. Shift with the wheel over the lines of the vertical panel does not move them sideways.
+7. "End" moves the strip to "Cell 12" ("Strip: 1.00") and the left panel to its bottom right corner ("end 6" visible, "Both: 1.00, 1.00"); "Start" moves both back (0.00). The right panel does not move, and "None:" stays at 0.00, 0.00.
+8. A horizontal panel whose content fits: make a temporary, uncommitted change that cuts the strip to 3 cells: the strip shows no scrollbar, and the wheel over it scrolls the vertical panel. Revert the change afterwards.
+9. A horizontal panel that ignores mouse input: make a temporary, uncommitted change that adds `ignoreMouseInput(true)` to the strip (12 cells): the wheel over it scrolls the vertical panel, and "End" still scrolls the strip. Revert the change afterwards.
+10. A panel that does not grab the mouse wheel: make a temporary, uncommitted change that adds `grabsMouseWheel(false)` to the top-level panel (`scroll_panel`): the wheel, also with Shift, scrolls neither the vertical panel nor the strip nor the left panel; their scrollbars can still be dragged, and "Top", "Bottom", "Start" and "End" still move them. The modal popup, which is a top-level component of its own, still scrolls with the wheel. Revert the change afterwards.
+11. A top-level panel and a popup that scroll only horizontally: make a temporary, uncommitted change that gives the modal popup (`scroll_modal`) `scrollDirection(ScrollDirection.HORIZONTAL)` and `layout(Layout.HORIZONTAL)`: the modal shows a horizontal scrollbar only, the wheel over it scrolls its lines sideways, and its background stays in place. Revert the change afterwards.
+
+The panel scroll direction checks have not been verified yet (pending the first manual pass). Which window the wheel scrolls, which scrollbars Dear ImGui enables and the reported positions were checked against a headless Dear ImGui 1.92.7 context (2026-12-08); the drawing, the scrollbar drags and real input events were not.
+
 ## Text Wrap Modes
 
 What this covers: `TextRenderer` with `TextFitting` against Dear ImGui's real fonts and text measurement (where lines end, the height of wrapped text, the alignment of every line, the text area of a width of 0 or less) and the unchanged drawing of text that is not wrapped.
@@ -309,7 +329,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
    1. inputs: Tab into a text or number input shows the caret, typing and Tab off keep the edit and deactivate it; holding Tab across inputs at a low frame rate leaves no stray caret; Enter in an edited input submits once, after its value is committed, and ends the editing;
    2. combo boxes: a focused combo opens on Enter at its selected item, Tab, Shift+Tab, Up and Down move with the highlight, Enter selects, closes and returns the focus.
 10. Re-run the [focusable-components checks](#focusable-components) (1) to (14) on `ExampleFocusScreen` (check (14) also on `ExampleScreen`).
-11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`.
+11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`. Then re-check the panel scroll direction assumptions: a content height set with `SetNextWindowContentSize` that fits the window, also above a horizontal scrollbar, leaves it no vertical scroll range and no vertical scrollbar; a window without `HorizontalScrollbar` still has a horizontal scroll range, which `SetNextWindowScroll` holds at 0; the wheel goes to the innermost hovered window that has a scroll range in the wheel's direction, and a child window without one (or with `NoScrollWithMouse`) passes it on; a scroll offset set with `SetScrollY` after `Begin` applies at that window's next `Begin`, unless the wheel sets a new one before. Re-run the [panel scroll direction checks](#panel-scroll-direction) (1) to (11).
 12. Re-check the text area assumption of `TextRenderer`: a child window begun with a width of 0 or less is as wide as the available content width plus that width, at least 4 px; then re-run the [text wrap mode checks](#text-wrap-modes).
 13. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
 14. Re-check the `NONE` layout assumptions: a window's own draw list is drawn before those of its child windows; sibling child windows are drawn and hit-tested in the order they were begun; a child begun with `AutoResizeX | AutoResizeY` takes the size of its content; then re-run the [panel `NONE` layout checks](#panel-none-layout).

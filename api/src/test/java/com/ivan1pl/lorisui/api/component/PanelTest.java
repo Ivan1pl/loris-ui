@@ -44,7 +44,8 @@ class PanelTest {
                 () -> Assertions.assertEquals("panel", panel.getId()),
                 () -> Assertions.assertTrue(panel.isOpen()),
                 () -> Assertions.assertEquals(Layout.VERTICAL, panel.getLayout()),
-                () -> Assertions.assertTrue(panel.isScrollable()),
+                () -> Assertions.assertEquals(ScrollDirection.VERTICAL, panel.getScrollDirection()),
+                () -> Assertions.assertTrue(panel.isGrabsMouseWheel()),
                 () -> Assertions.assertFalse(panel.isIgnoreMouseInput()),
                 () -> Assertions.assertNull(panel.getBackground()),
                 () -> Assertions.assertNull(panel.getTooltip()),
@@ -286,12 +287,59 @@ class PanelTest {
     }
 
     @Test
+    void shouldKeepScrollDirectionWhenSetOnAnyPanelType() {
+        List<Executable> checks = new ArrayList<>();
+        for (ScrollDirection scrollDirection : ScrollDirection.values()) {
+            for (Panel panel : buildEachType(builder -> builder.scrollDirection(scrollDirection))) {
+                checks.add(() -> Assertions.assertEquals(scrollDirection, panel.getScrollDirection(),
+                        panel.getId()));
+            }
+        }
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    void shouldRejectNullScrollDirection() {
+        assertNullPointer("scrollDirection", () -> Panel.panelBuilder("panel").scrollDirection(null));
+    }
+
+    @Test
+    void shouldKeepMouseWheelSettingWhenSetOnAnyPanelType() {
+        List<Executable> checks = new ArrayList<>();
+        for (Panel panel : buildEachType(builder -> builder.grabsMouseWheel(false))) {
+            checks.add(() -> Assertions.assertFalse(panel.isGrabsMouseWheel(), panel.getId()));
+        }
+        for (Panel panel : buildEachType(builder -> builder.grabsMouseWheel(false).grabsMouseWheel(true))) {
+            checks.add(() -> Assertions.assertTrue(panel.isGrabsMouseWheel(), panel.getId()));
+        }
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    @SuppressWarnings("removal")
+    void shouldSetMouseWheelSettingWhenDeprecatedScrollableUsed() {
+        Panel disabled = Panel.panelBuilder("disabled").size(10, 10).scrollable(false).build();
+        Panel enabled = Panel.panelBuilder("enabled").size(10, 10).grabsMouseWheel(false).scrollable(true).build();
+
+        Assertions.assertAll(
+                () -> Assertions.assertFalse(disabled.isGrabsMouseWheel()),
+                () -> Assertions.assertFalse(disabled.isScrollable()),
+                () -> Assertions.assertTrue(enabled.isGrabsMouseWheel()),
+                () -> Assertions.assertTrue(enabled.isScrollable()));
+    }
+
+    @Test
     void shouldReportZeroPositionAndNoRequestWhenBuilt() {
         List<Executable> checks = new ArrayList<>();
         for (Panel panel : buildEachType(UnaryOperator.identity())) {
-            checks.add(() -> Assertions.assertEquals(0f, panel.getScrollPosition(), 1e-6f, panel.getId()));
-            checks.add(() -> Assertions.assertFalse(panel.requestsScrollPosition(), panel.getId()));
-            checks.add(() -> Assertions.assertEquals(0L, panel.getScrollPositionRequestTime(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0f, panel.getVerticalScrollPosition(), 1e-6f, panel.getId()));
+            checks.add(() -> Assertions.assertFalse(panel.requestsVerticalScrollPosition(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0L, panel.getVerticalScrollPositionRequestTime(),
+                    panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0f, panel.getHorizontalScrollPosition(), 1e-6f, panel.getId()));
+            checks.add(() -> Assertions.assertFalse(panel.requestsHorizontalScrollPosition(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0L, panel.getHorizontalScrollPositionRequestTime(),
+                    panel.getId()));
         }
         Assertions.assertAll(checks);
     }
@@ -300,66 +348,140 @@ class PanelTest {
     void shouldKeepRequestStateWhenAnyPanelTypeRejectsScrollPosition() {
         List<Executable> checks = new ArrayList<>();
         for (Panel panel : buildEachType(UnaryOperator.identity())) {
-            addScrollPositionRejectionChecks(checks, panel);
-            checks.add(() -> Assertions.assertFalse(panel.requestsScrollPosition(), panel.getId()));
-            checks.add(() -> Assertions.assertEquals(0L, panel.getScrollPositionRequestTime(), panel.getId()));
+            addScrollPositionRejectionChecks(checks, panel::setVerticalScrollPosition);
+            addScrollPositionRejectionChecks(checks, panel::setHorizontalScrollPosition);
+            checks.add(() -> Assertions.assertFalse(panel.requestsVerticalScrollPosition(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0L, panel.getVerticalScrollPositionRequestTime(),
+                    panel.getId()));
+            checks.add(() -> Assertions.assertFalse(panel.requestsHorizontalScrollPosition(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0L, panel.getHorizontalScrollPositionRequestTime(),
+                    panel.getId()));
         }
         for (Panel panel : buildEachType(UnaryOperator.identity())) {
-            panel.setScrollPosition(0.25f);
-            long stamp = panel.getScrollPositionRequestTime();
-            addScrollPositionRejectionChecks(checks, panel);
-            checks.add(() -> Assertions.assertTrue(panel.requestsScrollPosition(), panel.getId()));
-            checks.add(() -> Assertions.assertEquals(0.25f, panel.getRequestedScrollPosition(), 1e-6f,
+            panel.setVerticalScrollPosition(0.25f);
+            panel.setHorizontalScrollPosition(0.75f);
+            long verticalStamp = panel.getVerticalScrollPositionRequestTime();
+            long horizontalStamp = panel.getHorizontalScrollPositionRequestTime();
+            addScrollPositionRejectionChecks(checks, panel::setVerticalScrollPosition);
+            addScrollPositionRejectionChecks(checks, panel::setHorizontalScrollPosition);
+            checks.add(() -> Assertions.assertTrue(panel.requestsVerticalScrollPosition(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0.25f, panel.getRequestedVerticalScrollPosition(), 1e-6f,
                     panel.getId()));
-            checks.add(() -> Assertions.assertEquals(stamp, panel.getScrollPositionRequestTime(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(verticalStamp, panel.getVerticalScrollPositionRequestTime(),
+                    panel.getId()));
+            checks.add(() -> Assertions.assertTrue(panel.requestsHorizontalScrollPosition(), panel.getId()));
+            checks.add(() -> Assertions.assertEquals(0.75f, panel.getRequestedHorizontalScrollPosition(), 1e-6f,
+                    panel.getId()));
+            checks.add(() -> Assertions.assertEquals(horizontalStamp,
+                    panel.getHorizontalScrollPositionRequestTime(), panel.getId()));
         }
         Assertions.assertAll(checks);
     }
 
     @Test
     void shouldAcceptBothEndsWhenScrollPositionSet() {
-        Panel top = Panel.panelBuilder("top").size(10, 10).build();
-        Panel bottom = Panel.panelBuilder("bottom").size(10, 10).build();
+        Panel start = Panel.panelBuilder("start").size(10, 10).build();
+        Panel end = Panel.panelBuilder("end").size(10, 10).build();
 
-        top.setScrollPosition(0f);
-        bottom.setScrollPosition(1f);
+        start.setVerticalScrollPosition(0f);
+        start.setHorizontalScrollPosition(0f);
+        end.setVerticalScrollPosition(1f);
+        end.setHorizontalScrollPosition(1f);
 
         Assertions.assertAll(
-                () -> Assertions.assertTrue(top.requestsScrollPosition()),
-                () -> Assertions.assertEquals(0f, top.getRequestedScrollPosition(), 1e-6f),
-                () -> Assertions.assertTrue(bottom.requestsScrollPosition()),
-                () -> Assertions.assertEquals(1f, bottom.getRequestedScrollPosition(), 1e-6f));
+                () -> Assertions.assertTrue(start.requestsVerticalScrollPosition()),
+                () -> Assertions.assertEquals(0f, start.getRequestedVerticalScrollPosition(), 1e-6f),
+                () -> Assertions.assertTrue(start.requestsHorizontalScrollPosition()),
+                () -> Assertions.assertEquals(0f, start.getRequestedHorizontalScrollPosition(), 1e-6f),
+                () -> Assertions.assertTrue(end.requestsVerticalScrollPosition()),
+                () -> Assertions.assertEquals(1f, end.getRequestedVerticalScrollPosition(), 1e-6f),
+                () -> Assertions.assertTrue(end.requestsHorizontalScrollPosition()),
+                () -> Assertions.assertEquals(1f, end.getRequestedHorizontalScrollPosition(), 1e-6f));
+    }
+
+    @Test
+    void shouldKeepDirectionsApartWhenOnlyOneRequestedOrReported() {
+        Panel vertical = Panel.panelBuilder("vertical").size(10, 10).build();
+        Panel horizontal = Panel.panelBuilder("horizontal").size(10, 10).build();
+
+        vertical.setVerticalScrollPosition(0.5f);
+        vertical.reportVerticalScrollPosition(0.25f);
+        horizontal.setHorizontalScrollPosition(0.5f);
+        horizontal.reportHorizontalScrollPosition(0.25f);
+
+        Assertions.assertAll(
+                () -> Assertions.assertFalse(vertical.requestsHorizontalScrollPosition()),
+                () -> Assertions.assertEquals(0f, vertical.getHorizontalScrollPosition(), 1e-6f),
+                () -> Assertions.assertFalse(horizontal.requestsVerticalScrollPosition()),
+                () -> Assertions.assertEquals(0f, horizontal.getVerticalScrollPosition(), 1e-6f));
     }
 
     @Test
     void shouldReflectAndValidateReportedPositionWhenReported() {
         Panel panel = Panel.panelBuilder("panel").size(10, 10).build();
 
-        panel.reportScrollPosition(0.25f);
+        panel.reportVerticalScrollPosition(0.25f);
+        panel.reportHorizontalScrollPosition(0.75f);
 
-        Assertions.assertEquals(0.25f, panel.getScrollPosition(), 1e-6f);
-        Assertions.assertAll(
-                () -> assertIllegalArgument("Scroll position NaN is not in the range 0.0 to 1.0",
-                        () -> panel.reportScrollPosition(Float.NaN)),
-                () -> assertIllegalArgument("Scroll position -0.1 is not in the range 0.0 to 1.0",
-                        () -> panel.reportScrollPosition(-0.1f)),
-                () -> assertIllegalArgument("Scroll position 1.1 is not in the range 0.0 to 1.0",
-                        () -> panel.reportScrollPosition(1.1f)));
-        Assertions.assertEquals(0.25f, panel.getScrollPosition(), 1e-6f);
+        Assertions.assertEquals(0.25f, panel.getVerticalScrollPosition(), 1e-6f);
+        Assertions.assertEquals(0.75f, panel.getHorizontalScrollPosition(), 1e-6f);
+        List<Executable> checks = new ArrayList<>();
+        addScrollPositionRejectionChecks(checks, panel::reportVerticalScrollPosition);
+        addScrollPositionRejectionChecks(checks, panel::reportHorizontalScrollPosition);
+        Assertions.assertAll(checks);
+        Assertions.assertEquals(0.25f, panel.getVerticalScrollPosition(), 1e-6f);
+        Assertions.assertEquals(0.75f, panel.getHorizontalScrollPosition(), 1e-6f);
     }
 
     @Test
     void shouldClearOnlyFlagWhenScrollPositionRequestCleared() {
         Panel panel = Panel.panelBuilder("panel").size(10, 10).build();
-        panel.setScrollPosition(0.5f);
-        long stamp = panel.getScrollPositionRequestTime();
+        panel.setVerticalScrollPosition(0.5f);
+        panel.setHorizontalScrollPosition(0.75f);
+        long verticalStamp = panel.getVerticalScrollPositionRequestTime();
+        long horizontalStamp = panel.getHorizontalScrollPositionRequestTime();
 
+        panel.clearVerticalScrollPositionRequest();
+        boolean horizontalPendingAfterVerticalCleared = panel.requestsHorizontalScrollPosition();
+        panel.clearHorizontalScrollPositionRequest();
+
+        Assertions.assertAll(
+                () -> Assertions.assertTrue(horizontalPendingAfterVerticalCleared),
+                () -> Assertions.assertFalse(panel.requestsVerticalScrollPosition()),
+                () -> Assertions.assertEquals(0.5f, panel.getRequestedVerticalScrollPosition(), 1e-6f),
+                () -> Assertions.assertEquals(verticalStamp, panel.getVerticalScrollPositionRequestTime()),
+                () -> Assertions.assertFalse(panel.requestsHorizontalScrollPosition()),
+                () -> Assertions.assertEquals(0.75f, panel.getRequestedHorizontalScrollPosition(), 1e-6f),
+                () -> Assertions.assertEquals(horizontalStamp, panel.getHorizontalScrollPositionRequestTime()));
+    }
+
+    @Test
+    @SuppressWarnings("removal")
+    void shouldActOnVerticalDirectionWhenDeprecatedScrollPositionMethodsUsed() {
+        Panel panel = Panel.panelBuilder("panel").size(10, 10).build();
+
+        panel.setScrollPosition(0.5f);
+        panel.reportScrollPosition(0.25f);
+        boolean pending = panel.requestsScrollPosition();
+        boolean verticalPending = panel.requestsVerticalScrollPosition();
         panel.clearScrollPositionRequest();
 
         Assertions.assertAll(
-                () -> Assertions.assertFalse(panel.requestsScrollPosition()),
+                () -> Assertions.assertTrue(pending),
+                () -> Assertions.assertTrue(verticalPending),
+                () -> Assertions.assertFalse(panel.requestsVerticalScrollPosition()),
+                () -> Assertions.assertFalse(panel.requestsHorizontalScrollPosition()),
                 () -> Assertions.assertEquals(0.5f, panel.getRequestedScrollPosition(), 1e-6f),
-                () -> Assertions.assertEquals(stamp, panel.getScrollPositionRequestTime()));
+                () -> Assertions.assertEquals(0.5f, panel.getRequestedVerticalScrollPosition(), 1e-6f),
+                () -> Assertions.assertEquals(panel.getVerticalScrollPositionRequestTime(),
+                        panel.getScrollPositionRequestTime()),
+                () -> Assertions.assertEquals(0.25f, panel.getScrollPosition(), 1e-6f),
+                () -> Assertions.assertEquals(0.25f, panel.getVerticalScrollPosition(), 1e-6f),
+                () -> Assertions.assertEquals(0f, panel.getHorizontalScrollPosition(), 1e-6f),
+                () -> assertIllegalArgument("Scroll position 1.1 is not in the range 0.0 to 1.0",
+                        () -> panel.setScrollPosition(1.1f)),
+                () -> assertIllegalArgument("Scroll position -0.1 is not in the range 0.0 to 1.0",
+                        () -> panel.reportScrollPosition(-0.1f)));
     }
 
     private static List<Panel> buildEachType(UnaryOperator<Panel.BaseBuilder<?, ?>> configure) {
@@ -381,13 +503,13 @@ class PanelTest {
         Assertions.assertAll(checks);
     }
 
-    private static void addScrollPositionRejectionChecks(List<Executable> checks, Panel panel) {
+    private static void addScrollPositionRejectionChecks(List<Executable> checks, FloatConsumer positionMethod) {
         checks.add(() -> assertIllegalArgument("Scroll position NaN is not in the range 0.0 to 1.0",
-                () -> panel.setScrollPosition(Float.NaN)));
+                () -> positionMethod.accept(Float.NaN)));
         checks.add(() -> assertIllegalArgument("Scroll position -0.1 is not in the range 0.0 to 1.0",
-                () -> panel.setScrollPosition(-0.1f)));
+                () -> positionMethod.accept(-0.1f)));
         checks.add(() -> assertIllegalArgument("Scroll position 1.1 is not in the range 0.0 to 1.0",
-                () -> panel.setScrollPosition(1.1f)));
+                () -> positionMethod.accept(1.1f)));
     }
 
     private static void assertIllegalArgument(String expectedMessage, Executable executable) {
@@ -398,5 +520,10 @@ class PanelTest {
     private static void assertNullPointer(String expectedMessage, Executable executable) {
         Assertions.assertEquals(expectedMessage,
                 Assertions.assertThrows(NullPointerException.class, executable).getMessage());
+    }
+
+    @FunctionalInterface
+    private interface FloatConsumer {
+        void accept(float position);
     }
 }

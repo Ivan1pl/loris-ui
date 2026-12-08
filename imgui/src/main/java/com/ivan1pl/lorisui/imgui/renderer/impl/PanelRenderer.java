@@ -50,13 +50,23 @@ public class PanelRenderer extends Renderer<Panel> {
             ImGuiChildFlags.AutoResizeX |
             ImGuiChildFlags.AutoResizeY;
     private static final ImBoolean TRUE = new ImBoolean(true);
+    // The scroll offset at which the window of a panel that takes the vertical wheel rests, in the middle of a
+    // vertical scroll range of twice that, so the wheel can move the window either way
+    private static final float WHEEL_REST = 1f;
+    // Dear ImGui's own wheel step: two lines of text, but at most this part of the window
+    private static final float WHEEL_STEP_LINES = 2f;
+    private static final float WHEEL_STEP_MAX_RATIO = 0.67f;
 
     private final StyleStack styleStack = new StyleStack();
     private final ImBoolean modalPopupOpen = new ImBoolean();
     private final PanelInputTracker panelInputTracker = new PanelInputTracker();
-    private final PanelScrollTracker panelScrollTracker = new PanelScrollTracker();
+    private final PanelScrollTracker verticalScrollTracker = new PanelScrollTracker(PanelScrollTracker.Axis.VERTICAL);
+    private final PanelScrollTracker horizontalScrollTracker =
+            new PanelScrollTracker(PanelScrollTracker.Axis.HORIZONTAL);
     private int topLevelFrame = -1;
     private String previousTopLevelWindow;
+    // Whether the top-level panel being drawn grabs the mouse wheel, which decides for every panel drawn inside it
+    private boolean grabsMouseWheel = true;
 
     @Override
     public void render(Panel component, int w, int h, RendererProvider rendererProvider,
@@ -69,6 +79,19 @@ public class PanelRenderer extends Renderer<Panel> {
         // to its children, so a nested panel that takes mouse input still takes it
         boolean ignoreMouseInput = component.isIgnoreMouseInput();
         int inputFlags = WindowInputFlags.of(enableInput, ignoreMouseInput);
+        boolean enclosingGrabsMouseWheel = grabsMouseWheel;
+        if (topLevel) {
+            grabsMouseWheel = component.isGrabsMouseWheel();
+        }
+        boolean wheelScrolls = grabsMouseWheel;
+        ScrollDirection scrollDirection = component.getScrollDirection();
+        boolean scrollsHorizontally = scrollsHorizontally(scrollDirection);
+        boolean scrollsVertically = scrollsVertically(scrollDirection);
+        // The content window of a panel that scrolls only horizontally has no vertical scroll range, so Dear ImGui
+        // would send the vertical wheel to a window that contains the panel. The panel's own window takes it instead
+        boolean takesVerticalWheel = scrollDirection == ScrollDirection.HORIZONTAL && wheelScrolls && enableInput
+                && !ignoreMouseInput;
+        int panelFlags = takesVerticalWheel ? inputFlags | ImGuiWindowFlags.NoScrollbar : inputFlags;
         int startDepth = styleStack.depth();
         for (Style style : component.getStyles()) {
             styleStack.pushStyle(style, rendererProvider);
@@ -90,7 +113,7 @@ public class PanelRenderer extends Renderer<Panel> {
                 ImGui.setNextWindowPos(component.getX(w, h), component.getY(w, h), ImGuiCond.Always, 0f, 0f);
                 ImGui.setNextWindowSize(component.getWidth(w, h), component.getHeight(w, h), ImGuiCond.Always);
                 boolean open;
-                int flags = FLAGS_POPUP | inputFlags;
+                int flags = FLAGS_POPUP | panelFlags;
                 if (component instanceof ModalPopup) {
                     modalPopupOpen.set(component.isOpen());
                     open = ImGui.beginPopupModal(id, modalPopupOpen, flags);
@@ -106,7 +129,7 @@ public class PanelRenderer extends Renderer<Panel> {
                     popupScopePushed = true;
                 }
             } else if (topLevel) {
-                int flags = FLAGS_WINDOW | inputFlags;
+                int flags = FLAGS_WINDOW | panelFlags;
                 if (component.isOpen()) {
                     ImGui.setNextWindowPos(component.getX(w, h), component.getY(w, h), ImGuiCond.Always, 0f, 0f);
                     ImGui.setNextWindowSize(component.getWidth(w, h), component.getHeight(w, h), ImGuiCond.Always);
@@ -121,10 +144,19 @@ public class PanelRenderer extends Renderer<Panel> {
                 }
             } else {
                 ImGui.beginChild(id, component.getWidth(w, h), component.getHeight(w, h), false,
-                        FLAGS_CHILD | inputFlags);
+                        FLAGS_CHILD | panelFlags);
             }
             float posX = ImGui.getCursorPosX();
-            float posY = ImGui.getCursorPosY();
+            float originY = ImGui.getCursorPosY();
+            float posY = originY;
+            float wheel = 0f;
+            if (takesVerticalWheel) {
+                // The wheel leaves this window off its rest offset for one frame, so everything in it is drawn that
+                // much lower and stays in place on the screen
+                posY += ImGui.getScrollY();
+                ImGui.setCursorPosY(posY);
+                wheel = takeVerticalWheel();
+            }
             boolean hovered = ImGui.isWindowHovered(ImGuiHoveredFlags.ChildWindows);
             // The hover action runs before the tooltip and the background are read, so its changes show at once
             Background background;
@@ -152,7 +184,7 @@ public class PanelRenderer extends Renderer<Panel> {
             Panel tooltip = component.getTooltip();
             if (hovered) {
                 // A panel that ignores mouse input is not scrolled with the wheel, so the host keeps the wheel
-                if (topLevel && component.isScrollable() && !ignoreMouseInput) {
+                if (topLevel && wheelScrolls && !ignoreMouseInput) {
                     ImGuiState.hoveringScrollableWindow = true;
                 }
                 if (tooltip != null) {
@@ -210,12 +242,31 @@ public class PanelRenderer extends Renderer<Panel> {
             int paddingLeft = component.getPaddingLeft();
             int paddingRight = component.getPaddingRight();
             // A child window does not inherit its parent's NoInputs or NoMouseInputs flag.
-            int contentFlags = FLAGS_CHILD | inputFlags;
+            int contentFlags = FLAGS_CHILD | inputFlags | scrollFlags(scrollDirection);
+            if (!wheelScrolls) {
+                // The wheel is not for this panel, so the content window passes it on like one that does not scroll
+                contentFlags |= ImGuiWindowFlags.NoScrollWithMouse;
+            }
+            long contentHeight = Math.max(height - (long) paddingTop - paddingBottom, 1);
             ImGui.setCursorPos(posX + paddingLeft, posY + paddingTop);
-            applyScrollRequest(component, imGuiId, frame);
-            ImGui.beginChild(id + "_content", Math.max(width - (long) paddingLeft - paddingRight, 1),
-                    Math.max(height - (long) paddingTop - paddingBottom, 1), false, contentFlags);
-            reportScroll(component, imGuiId, frame);
+            if (scrollDirection == ScrollDirection.HORIZONTAL) {
+                // Dear ImGui cannot hide the scrollbar of one direction only. A content height that fits the window,
+                // also above a horizontal scrollbar, leaves it no vertical scroll range, so it shows no vertical
+                // scrollbar and clips the content below
+                ImGui.setNextWindowContentSize(0f, Math.max(contentHeight - ImGui.getStyle().getScrollbarSize(), 1f));
+            }
+            applyScrollRequests(component, scrollsHorizontally, scrollsVertically, imGuiId, frame);
+            ImGui.beginChild(id + "_content", Math.max(width - (long) paddingLeft - paddingRight, 1), contentHeight,
+                    false, contentFlags);
+            // Read immediately after that Begin, while the window that scrolls is current
+            float horizontalRange = scrollsHorizontally ? ImGui.getScrollMaxX() : 0f;
+            horizontalScrollTracker.update(component, imGuiId, frame, scrollsHorizontally ? ImGui.getScrollX() : 0f,
+                    horizontalRange);
+            verticalScrollTracker.update(component, imGuiId, frame, scrollsVertically ? ImGui.getScrollY() : 0f,
+                    scrollsVertically ? ImGui.getScrollMaxY() : 0f);
+            if (wheel != 0f) {
+                scrollHorizontallyWithWheel(wheel);
+            }
             if (component.getLayout() == Layout.NONE) {
                 renderLayers(component, id, w, h, rendererProvider, bundleKeyResolver, enableInput);
             } else if (!component.getContent().isEmpty()) {
@@ -234,6 +285,9 @@ public class PanelRenderer extends Renderer<Panel> {
                 }
             }
             ImGui.endChild();
+            if (takesVerticalWheel) {
+                holdVerticalWheelRange(horizontalRange > 0, posX, originY + height);
+            }
             ImGui.dummy(0f, 0f);
             if (component instanceof ModalPopup) {
                 ImGui.endPopup();
@@ -250,6 +304,7 @@ public class PanelRenderer extends Renderer<Panel> {
                 keyboardFocus.popScope();
             }
             styleStack.popStyles(startDepth);
+            grabsMouseWheel = enclosingGrabsMouseWheel;
         }
     }
 
@@ -298,17 +353,70 @@ public class PanelRenderer extends Renderer<Panel> {
         return index < imgui.internal.ImGui.findWindowDisplayIndex(other);
     }
 
-    // Called immediately before the Begin of the window that scrolls, with no other window begun in between
-    private void applyScrollRequest(Panel component, int imGuiId, int frame) {
-        float target = panelScrollTracker.scrollTarget(component, imGuiId, frame);
-        if (target >= 0) {
-            ImGui.setNextWindowScroll(-1f, target);
+    // Called immediately before the Begin of the window that scrolls, with no other window begun in between. A
+    // negative target leaves the offset of its direction as it is. A direction the panel does not scroll in is held
+    // at 0, whatever else would move it, and its tracker is still asked, so that it judges and drops a request
+    private void applyScrollRequests(Panel component, boolean scrollsHorizontally, boolean scrollsVertically,
+                                     int imGuiId, int frame) {
+        float targetX = horizontalScrollTracker.scrollTarget(component, imGuiId, frame);
+        float targetY = verticalScrollTracker.scrollTarget(component, imGuiId, frame);
+        if (!scrollsHorizontally) {
+            targetX = 0f;
+        }
+        if (!scrollsVertically) {
+            targetY = 0f;
+        }
+        if (targetX >= 0 || targetY >= 0) {
+            ImGui.setNextWindowScroll(targetX, targetY);
         }
     }
 
-    // Called immediately after that Begin, while the window that scrolls is current
-    private void reportScroll(Panel component, int imGuiId, int frame) {
-        panelScrollTracker.update(component, imGuiId, frame, ImGui.getScrollY(), ImGui.getScrollMaxY());
+    // Called immediately after the Begin of the window of a panel that takes the vertical wheel. Dear ImGui chooses
+    // the window that the wheel scrolls, so an offset away from the rest offset, on the side the wheel turned to,
+    // means that it chose this window. Returns that wheel motion, or 0 when the wheel did not scroll this window
+    private static float takeVerticalWheel() {
+        float offset = ImGui.getScrollY();
+        float wheel = ImGui.getIO().getMouseWheel();
+        boolean movedByWheel = offset < WHEEL_REST ? wheel > 0 : offset > WHEEL_REST && wheel < 0;
+        return movedByWheel && ImGui.getScrollMaxY() >= 2 * WHEEL_REST ? wheel : 0f;
+    }
+
+    // Called as the last item of the window of a panel that takes the vertical wheel. While the content scrolls
+    // horizontally, a dummy below the panel gives the window its vertical scroll range, which makes it the window
+    // that Dear ImGui scrolls with the vertical wheel; otherwise the window has no range and the wheel goes to a
+    // window that contains the panel. The offset set here applies when the window is next begun
+    private static void holdVerticalWheelRange(boolean contentScrolls, float x, float bottom) {
+        float rest = contentScrolls ? WHEEL_REST : 0f;
+        if (contentScrolls) {
+            ImGui.setCursorPos(x, bottom + 2 * WHEEL_REST - 1);
+            ImGui.dummy(1, 1);
+        }
+        if (ImGui.getScrollY() != rest) {
+            ImGui.setScrollY(rest);
+        }
+    }
+
+    // Scrolls the current window sideways by the step that Dear ImGui scrolls a window with the wheel
+    private static void scrollHorizontallyWithWheel(float wheel) {
+        float step = (float) Math.floor(
+                Math.min(WHEEL_STEP_LINES * ImGui.getFontSize(), WHEEL_STEP_MAX_RATIO * ImGui.getWindowWidth()));
+        ImGui.setScrollX(ImGui.getScrollX() - wheel * step);
+    }
+
+    private static int scrollFlags(ScrollDirection scrollDirection) {
+        return switch (scrollDirection) {
+            case NONE -> ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+            case VERTICAL -> 0;
+            case HORIZONTAL, BOTH -> ImGuiWindowFlags.HorizontalScrollbar;
+        };
+    }
+
+    private static boolean scrollsHorizontally(ScrollDirection scrollDirection) {
+        return scrollDirection == ScrollDirection.HORIZONTAL || scrollDirection == ScrollDirection.BOTH;
+    }
+
+    private static boolean scrollsVertically(ScrollDirection scrollDirection) {
+        return scrollDirection == ScrollDirection.VERTICAL || scrollDirection == ScrollDirection.BOTH;
     }
 
     private static class StyleStack {

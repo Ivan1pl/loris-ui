@@ -12,19 +12,39 @@ import java.util.concurrent.TimeUnit;
 
 public class ExampleScrollScreen extends LorisScreen {
     private static final int LINE_COUNT = 30;
+    private static final int CELL_COUNT = 12;
+    private static final int WIDE_ROW_COUNT = 6;
     private final Panel scrollPanel;
+    private final Panel stripPanel;
+    private final Panel bothPanel;
+    private final Panel nonePanel;
     private final ModalPopup modalPopup;
     private final Panel panel;
     private boolean modalOpen;
 
     public ExampleScrollScreen(Font font, Runnable backAction) {
         Objects.requireNonNull(backAction, "backAction");
+        // Scrolls only horizontally inside the panel that scrolls vertically, so it shows which of the two the wheel
+        // scrolls
+        Panel.Builder stripPanelBuilder = Panel.panelBuilder("scroll_strip")
+                .size(540, 50)
+                .layout(Layout.HORIZONTAL)
+                .scrollDirection(ScrollDirection.HORIZONTAL);
+        for (int cell = 1; cell <= CELL_COUNT; cell++) {
+            stripPanelBuilder.addContent(Text.builder()
+                    .width(90)
+                    .font(font)
+                    .text("Cell " + cell)
+                    .build());
+        }
+        this.stripPanel = stripPanelBuilder.build();
         Panel.Builder scrollPanelBuilder = Panel.panelBuilder("scroll_content")
-                .size(570, 280)
+                .size(570, 200)
                 .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_TAB_CONTENT)
                 .padding(10)
                 .paddingRight(0)
-                .addStyle(ExampleScreen.SCROLLBAR_STYLE);
+                .addStyle(ExampleScreen.SCROLLBAR_STYLE)
+                .addContent(stripPanel);
         for (int line = 1; line <= LINE_COUNT; line++) {
             scrollPanelBuilder.addContent(Text.builder()
                     .width(560)
@@ -33,6 +53,8 @@ public class ExampleScrollScreen extends LorisScreen {
                     .build());
         }
         this.scrollPanel = scrollPanelBuilder.build();
+        this.bothPanel = createWidePanel("scroll_both", ScrollDirection.BOTH, font);
+        this.nonePanel = createWidePanel("scroll_none", ScrollDirection.NONE, font);
         // Unpadded, so it shows that the background stays in place while the content scrolls
         ModalPopup.Builder modalPopupBuilder = ModalPopup.popupBuilder("scroll_modal")
                 .size(300, 200)
@@ -53,8 +75,8 @@ public class ExampleScrollScreen extends LorisScreen {
                         () -> modalOpen = false, font))
                 .build();
         this.panel = Panel.panelBuilder("scroll_panel")
-                .size(600, 400)
-                .position((w, _) -> w / 2 - 300, (_, h) -> h / 2 - 200)
+                .size(600, 470)
+                .position((w, _) -> w / 2 - 300, (_, h) -> h / 2 - 235)
                 .layout(Layout.VERTICAL)
                 .padding(15)
                 .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_PANEL_BG)
@@ -62,17 +84,17 @@ public class ExampleScrollScreen extends LorisScreen {
                         .size(570, 30)
                         .layout(Layout.HORIZONTAL)
                         .addContent(ExampleFocusScreen.createTextButton("scroll_top", 90, "global.scrollTop",
-                                () -> scrollPanel.setScrollPosition(0f), font))
+                                () -> scrollPanel.setVerticalScrollPosition(0f), font))
                         .addContent(Spacer.builder()
                                 .width(10)
                                 .build())
                         .addContent(ExampleFocusScreen.createTextButton("scroll_middle", 90, "global.scrollMiddle",
-                                () -> scrollPanel.setScrollPosition(0.5f), font))
+                                () -> scrollPanel.setVerticalScrollPosition(0.5f), font))
                         .addContent(Spacer.builder()
                                 .width(10)
                                 .build())
                         .addContent(ExampleFocusScreen.createTextButton("scroll_bottom", 90, "global.scrollBottom",
-                                () -> scrollPanel.setScrollPosition(1f), font))
+                                () -> scrollPanel.setVerticalScrollPosition(1f), font))
                         .addContent(Spacer.builder()
                                 .width(10)
                                 .build())
@@ -91,8 +113,51 @@ public class ExampleScrollScreen extends LorisScreen {
                 .addContent(Spacer.builder()
                         .height(10)
                         .build())
-                // Below the scroll panel, so its position is the one reported in this frame. The modal is drawn after
-                // this panel, so its position lags one frame
+                .addContent(Panel.panelBuilder("scroll_directions")
+                        .size(570, 110)
+                        .layout(Layout.HORIZONTAL)
+                        .addContent(bothPanel)
+                        .addContent(Spacer.builder()
+                                .width(10)
+                                .build())
+                        .addContent(nonePanel)
+                        .addContent(Spacer.builder()
+                                .width(10)
+                                .build())
+                        .addContent(Panel.panelBuilder("scroll_direction_buttons")
+                                .size(90, 110)
+                                .addContent(ExampleFocusScreen.createTextButton("scroll_start", 90,
+                                        "global.scrollStart", () -> requestCorner(0f), font))
+                                .addContent(Spacer.builder()
+                                        .height(10)
+                                        .build())
+                                .addContent(ExampleFocusScreen.createTextButton("scroll_end", 90, "global.scrollEnd",
+                                        () -> requestCorner(1f), font))
+                                .build())
+                        .build())
+                .addContent(Spacer.builder()
+                        .height(10)
+                        .build())
+                // The status rows are below the panels they report, so their positions are the ones reported in this
+                // frame. The modal is drawn after this panel, so its position lags one frame
+                .addContent(Text.builder()
+                        .width(570)
+                        .font(font)
+                        .localizedText("global.scrollStripPosition")
+                        .append(" ")
+                        .append(() -> formatPosition(stripPanel.getHorizontalScrollPosition()))
+                        .append("   ")
+                        .appendLocalized("global.scrollBothPosition")
+                        .append(" ")
+                        .append(() -> formatPositions(bothPanel))
+                        .append("   ")
+                        .appendLocalized("global.scrollNonePosition")
+                        .append(" ")
+                        .append(() -> formatPositions(nonePanel))
+                        .build())
+                .addContent(Spacer.builder()
+                        .height(10)
+                        .build())
                 .addContent(Panel.panelBuilder("scroll_status")
                         .size(570, 30)
                         .layout(Layout.HORIZONTAL)
@@ -101,11 +166,11 @@ public class ExampleScrollScreen extends LorisScreen {
                                 .font(font)
                                 .localizedText("global.scrollPosition")
                                 .append(" ")
-                                .append(() -> formatPosition(scrollPanel))
+                                .append(() -> formatPosition(scrollPanel.getVerticalScrollPosition()))
                                 .append("   ")
                                 .appendLocalized("global.scrollModalPosition")
                                 .append(" ")
-                                .append(() -> formatPosition(modalPopup))
+                                .append(() -> formatPosition(modalPopup.getVerticalScrollPosition()))
                                 .build())
                         .addContent(Spacer.builder()
                                 .width(10)
@@ -118,7 +183,7 @@ public class ExampleScrollScreen extends LorisScreen {
 
     @Override
     public void onStartScreen() {
-        scrollPanel.setScrollPosition(1f);
+        scrollPanel.setVerticalScrollPosition(1f);
     }
 
     @Override
@@ -132,15 +197,57 @@ public class ExampleScrollScreen extends LorisScreen {
 
     private void openModal() {
         modalOpen = true;
-        modalPopup.setScrollPosition(1f);
+        modalPopup.setVerticalScrollPosition(1f);
     }
 
-    private static String formatPosition(Panel panel) {
-        return String.format(Locale.ROOT, "%.2f", panel.getScrollPosition());
+    // Requests both directions of every panel of the directions row, also of the one that does not scroll, and the
+    // only direction of the strip
+    private void requestCorner(float position) {
+        stripPanel.setHorizontalScrollPosition(position);
+        for (Panel widePanel : List.of(bothPanel, nonePanel)) {
+            widePanel.setHorizontalScrollPosition(position);
+            widePanel.setVerticalScrollPosition(position);
+        }
+    }
+
+    // Wider and taller than its panel, with a marker at each end of every row
+    private static Panel createWidePanel(String id, ScrollDirection scrollDirection, Font font) {
+        Panel.Builder builder = Panel.panelBuilder(id)
+                .size(230, 110)
+                .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_TAB_CONTENT)
+                .addStyle(ExampleScreen.SCROLLBAR_STYLE)
+                .scrollDirection(scrollDirection);
+        for (int row = 1; row <= WIDE_ROW_COUNT; row++) {
+            builder.addContent(Panel.panelBuilder(id + "_row_" + row)
+                    .size(400, 30)
+                    .layout(Layout.HORIZONTAL)
+                    .addContent(Text.builder()
+                            .width(200)
+                            .font(font)
+                            .text("Row " + row + " start")
+                            .build())
+                    .addContent(Text.builder()
+                            .width(200)
+                            .align(Text.Align.RIGHT)
+                            .font(font)
+                            .text("end " + row)
+                            .build())
+                    .build());
+        }
+        return builder.build();
+    }
+
+    private static String formatPositions(Panel panel) {
+        return formatPosition(panel.getHorizontalScrollPosition()) + ", "
+                + formatPosition(panel.getVerticalScrollPosition());
+    }
+
+    private static String formatPosition(float position) {
+        return String.format(Locale.ROOT, "%.2f", position);
     }
 
     // Sent from a timer thread rather than the UI thread, to exercise the any-thread contract of the request
     private void scheduleBottomRequest() {
-        CompletableFuture.delayedExecutor(3, TimeUnit.SECONDS).execute(() -> scrollPanel.setScrollPosition(1f));
+        CompletableFuture.delayedExecutor(3, TimeUnit.SECONDS).execute(() -> scrollPanel.setVerticalScrollPosition(1f));
     }
 }

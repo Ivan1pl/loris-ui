@@ -1,7 +1,8 @@
 package com.ivan1pl.lorisui.imgui.impl;
 
 public final class ImGuiState {
-    // Set by scrollable top-level panels and interactive canvases that take mouse input while hovered
+    // Set by top-level panels that take the mouse wheel and by interactive canvases, while hovered and taking mouse
+    // input
     public static volatile boolean hoveringScrollableWindow = false;
     // Pointer of the Dear ImGui context the renderer last made current, so font checks need no native call
     public static volatile long currentContextPtr = 0L;

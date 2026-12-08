@@ -68,9 +68,9 @@ import java.util.Objects;
  * <p>Dear ImGui UI state, such as selected tabs, scroll positions, open popups and keyboard focus, starts fresh after
  * {@link #dispose()} and {@link #initialize()}. State held by LorisUI components and their bindings is not affected,
  * except that {@link com.ivan1pl.lorisui.api.component.Focusable#isFocused()} becomes {@code false}. LorisUI's panel
- * scroll state is not affected either: {@link com.ivan1pl.lorisui.api.component.Panel#getScrollPosition()} keeps its
- * last value and a pending request stays pending, as described for
- * {@link com.ivan1pl.lorisui.api.component.Panel#setScrollPosition(float)}.
+ * scroll state is not affected either: a panel's reported scroll positions keep their last values and a pending
+ * request stays pending, as described for
+ * {@link com.ivan1pl.lorisui.api.component.Panel#setVerticalScrollPosition(float)}.
  *
  * <p>Every method that talks to Dear ImGui first makes the renderer's context current and leaves it current when it
  * returns. An application that uses a Dear ImGui context of its own must make that context current again after calling
@@ -333,15 +333,18 @@ public abstract sealed class ImGuiRenderer
     }
 
     /**
-     * Returns whether the pointer is over a scrollable top-level panel or an enabled canvas, either of which takes
-     * mouse input. A panel that {@linkplain com.ivan1pl.lorisui.api.component.Panel#isIgnoreMouseInput() ignores mouse
-     * input} does not count, and neither does a canvas inside it. Hosts use this to decide whether a mouse wheel event
-     * scrolls the UI or belongs to the game.
+     * Returns whether the pointer is over a top-level panel that
+     * {@linkplain com.ivan1pl.lorisui.api.component.Panel#isGrabsMouseWheel() takes the mouse wheel} or over an
+     * enabled canvas, either of which takes mouse input. A panel that
+     * {@linkplain com.ivan1pl.lorisui.api.component.Panel#isIgnoreMouseInput() ignores mouse input} does not count,
+     * and neither does a canvas inside it. Hosts use this to decide whether a mouse wheel event belongs to the UI or
+     * to the game.
      *
      * <p>The result describes the most recently rendered frame.
      *
-     * @return {@code true} if the pointer hovered a scrollable top-level panel or an enabled canvas that takes mouse
-     *         input during the last frame; {@code false} otherwise, or if the renderer is not initialized
+     * @return {@code true} if the pointer hovered a top-level panel that takes the mouse wheel or an enabled canvas
+     *         that takes mouse input during the last frame; {@code false} otherwise, or if the renderer is not
+     *         initialized
      */
     public boolean isHoveringScrollablePanel() {
         if (context == null) {

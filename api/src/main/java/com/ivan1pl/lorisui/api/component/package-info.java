@@ -47,9 +47,13 @@
  * {@link com.ivan1pl.lorisui.api.component.NumberInput.Builder#submitAction(Runnable)}. A canvas never takes the
  * focus.
  *
- * <p>Panels, and so buttons and popups, report how far their content is scrolled vertically and accept a requested
- * scroll position from any thread, with {@link com.ivan1pl.lorisui.api.component.Panel#getScrollPosition()} and
- * {@link com.ivan1pl.lorisui.api.component.Panel#setScrollPosition(float)}.
+ * <p>Panels, and so buttons and popups, scroll content that does not fit in the directions of their
+ * {@link com.ivan1pl.lorisui.api.component.ScrollDirection}. They report how far their content is scrolled and
+ * accept a requested scroll position from any thread, vertically with
+ * {@link com.ivan1pl.lorisui.api.component.Panel#getVerticalScrollPosition()} and
+ * {@link com.ivan1pl.lorisui.api.component.Panel#setVerticalScrollPosition(float)} and horizontally with
+ * {@link com.ivan1pl.lorisui.api.component.Panel#getHorizontalScrollPosition()} and
+ * {@link com.ivan1pl.lorisui.api.component.Panel#setHorizontalScrollPosition(float)}.
  *
  * <p>Null handling is uniform across builders: required arguments must not be null and are checked when the setter
  * is called, or in {@code build()} for required properties that have no default; setters taking a
