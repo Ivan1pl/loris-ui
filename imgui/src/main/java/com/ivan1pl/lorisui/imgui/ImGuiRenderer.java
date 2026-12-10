@@ -11,6 +11,7 @@ import com.ivan1pl.lorisui.imgui.impl.ClassPathResources;
 import com.ivan1pl.lorisui.imgui.impl.ImGuiState;
 import com.ivan1pl.lorisui.imgui.impl.KeyboardFocus;
 import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
+import com.ivan1pl.lorisui.imgui.impl.StbCompressedFontData;
 import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import imgui.ImFont;
 import imgui.ImFontAtlas;
@@ -143,14 +144,15 @@ public abstract sealed class ImGuiRenderer
     }
 
     /**
-     * Reads the given characters of a TrueType font from a file and registers them with this renderer. The file is
-     * read during this call. Register only fonts from trusted sources, because Dear ImGui's font loader is not
-     * hardened against malicious font data.
+     * Reads a TrueType font from a file and registers it with this renderer. The font covers the given characters in
+     * addition to Basic Latin and Latin-1 Supplement, as described for {@link ImGuiFont}. The file is read during this
+     * call. Register only fonts from trusted sources, because Dear ImGui's font loader is not hardened against
+     * malicious font data.
      *
      * @param file        path of the TrueType file on the file system; must not be null
      * @param size        font size in pixels; must be positive
-     * @param glyphRanges characters to include, in Dear ImGui's zero-terminated range-pair format (see
-     *                    {@link ImGuiFont}); must not be null
+     * @param glyphRanges characters to include in addition to Basic Latin and Latin-1 Supplement, in Dear ImGui's
+     *                    zero-terminated range-pair format (see {@link ImGuiFont}); must not be null
      * @return the registered font, which works only with this renderer
      * @throws NullPointerException     if {@code file} or {@code glyphRanges} is {@code null}
      * @throws IllegalArgumentException if {@code size} is not positive, or if {@code glyphRanges} has no range, is not
@@ -191,9 +193,10 @@ public abstract sealed class ImGuiRenderer
     }
 
     /**
-     * Reads the given characters of a TrueType font from a class-path resource and registers them with this renderer.
-     * The resource is read during this call. Register only fonts from trusted sources, because Dear ImGui's font
-     * loader is not hardened against malicious font data.
+     * Reads a TrueType font from a class-path resource and registers it with this renderer. The font covers the given
+     * characters in addition to Basic Latin and Latin-1 Supplement, as described for {@link ImGuiFont}. The resource is
+     * read during this call. Register only fonts from trusted sources, because Dear ImGui's font loader is not hardened
+     * against malicious font data.
      *
      * <p>{@code resource} is a class-path resource name, where a leading {@code /} is optional. On the module path the
      * resource must be outside any Java package of a named module, or in a package that the application module opens
@@ -201,8 +204,8 @@ public abstract sealed class ImGuiRenderer
      *
      * @param resource    class-path resource name of the TrueType font; must not be null
      * @param size        font size in pixels; must be positive
-     * @param glyphRanges characters to include, in Dear ImGui's zero-terminated range-pair format (see
-     *                    {@link ImGuiFont}); must not be null
+     * @param glyphRanges characters to include in addition to Basic Latin and Latin-1 Supplement, in Dear ImGui's
+     *                    zero-terminated range-pair format (see {@link ImGuiFont}); must not be null
      * @return the registered font, which works only with this renderer
      * @throws NullPointerException     if {@code resource} or {@code glyphRanges} is {@code null}
      * @throws IllegalArgumentException if {@code size} is not positive, or if {@code glyphRanges} has no range, is not
@@ -262,7 +265,6 @@ public abstract sealed class ImGuiRenderer
             float displayScale = backend.getDisplayScale();
             displayScaling.reset(displayScale);
             loadFonts(io.getFonts(), displayScale);
-            io.getFonts().build();
             for (ImGuiFont font : fonts) {
                 font.loadMetrics();
             }
@@ -609,7 +611,7 @@ public abstract sealed class ImGuiRenderer
     }
 
     private ImGuiFont addFont(byte[] data, String source, int size, short[] glyphRanges) {
-        ImGuiFont font = new ImGuiFont(data, source, size, glyphRanges);
+        ImGuiFont font = new ImGuiFont(StbCompressedFontData.encode(data), source, size, glyphRanges);
         fonts.add(font);
         return font;
     }
@@ -652,14 +654,19 @@ public abstract sealed class ImGuiRenderer
         }
     }
 
+    // Dear ImGui keeps pointers to uncompressed font data and to glyph ranges instead of copying them, and imgui-java
+    // passes them from Java arrays that the garbage collector may move once the call returns. So the fonts are passed
+    // compressed, which Dear ImGui decompresses into memory of its own, and without glyph ranges, so Dear ImGui loads
+    // only the default characters; the other characters are loaded by loadGlyphs
     private void loadFonts(ImFontAtlas atlas, float displayScale) {
+        List<ImFont> loaded = new ArrayList<>(fonts.size());
         for (ImGuiFont font : fonts) {
             ImFontConfig config = new ImFontConfig();
             ImFont imFont;
             try {
                 // Rasterized for the display scale, so that scaled text stays sharp; the metrics stay in UI pixels
                 config.setRasterizerDensity(displayScale);
-                imFont = atlas.addFontFromMemoryTTF(font.getData(), font.getSize(), config, font.getGlyphRanges());
+                imFont = atlas.addFontFromMemoryCompressedTTF(font.getCompressedData(), font.getSize(), config);
             } finally {
                 config.destroy();
             }
@@ -668,7 +675,54 @@ public abstract sealed class ImGuiRenderer
                         + "'; check that it is a valid TrueType font");
             }
             font.bind(context.ptr, imFont);
+            loaded.add(imFont);
         }
+        atlas.build();
+        loadGlyphs(atlas, loaded);
+    }
+
+    // Every build of the atlas loads the glyph of each font's fallback character, at any font size (loading a glyph by
+    // measuring it loads only its advance from 128 px on). So each build loads the next character of every font's
+    // glyph ranges as its fallback character, and the fallback characters are restored afterwards. The first build
+    // must have run, so that each font's fallback glyph is the one of its own fallback character
+    private void loadGlyphs(ImFontAtlas atlas, List<ImFont> loaded) {
+        List<char[]> characters = new ArrayList<>(fonts.size());
+        short[] fallbackChars = new short[fonts.size()];
+        int builds = 0;
+        for (int index = 0; index < fonts.size(); index++) {
+            char[] fontCharacters = charactersOf(fonts.get(index).getGlyphRanges());
+            characters.add(fontCharacters);
+            fallbackChars[index] = loaded.get(index).getFallbackChar();
+            builds = Math.max(builds, fontCharacters.length);
+        }
+        for (int build = 0; build < builds; build++) {
+            for (int index = 0; index < fonts.size(); index++) {
+                char[] fontCharacters = characters.get(index);
+                if (build < fontCharacters.length) {
+                    loaded.get(index).setFallbackChar((short) fontCharacters[build]);
+                }
+            }
+            atlas.build();
+        }
+        for (int index = 0; index < fonts.size(); index++) {
+            loaded.get(index).setFallbackChar(fallbackChars[index]);
+        }
+    }
+
+    private static char[] charactersOf(short[] glyphRanges) {
+        int count = 0;
+        for (int index = 0; glyphRanges[index] != 0; index += 2) {
+            count += Short.toUnsignedInt(glyphRanges[index + 1]) - Short.toUnsignedInt(glyphRanges[index]) + 1;
+        }
+        char[] characters = new char[count];
+        int position = 0;
+        for (int index = 0; glyphRanges[index] != 0; index += 2) {
+            int last = Short.toUnsignedInt(glyphRanges[index + 1]);
+            for (int c = Short.toUnsignedInt(glyphRanges[index]); c <= last; c++) {
+                characters[position++] = (char) c;
+            }
+        }
+        return characters;
     }
 
     // The focus actions of the released focus run as the last step, outside releaseResources' finally, so a throwing

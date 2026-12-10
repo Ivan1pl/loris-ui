@@ -23,31 +23,33 @@ import java.util.Objects;
  * its glyph ranges, of the tab and of its ellipsis and fallback characters once, when its renderer first loads it;
  * every other character is measured with the advance of the fallback character, as Dear ImGui draws it.
  *
- * <p>Glyph ranges select the characters a font includes. They use Dear ImGui's zero-terminated range-pair format: pairs
- * of first and last code points (both inclusive), followed by a {@code 0}. For example,
- * {@code new short[] { 0x0020, 0x00FF, 0x0100, 0x017F, 0 }} includes Basic Latin, Latin-1 Supplement and Latin
- * Extended-A. Code points are read as unsigned 16-bit values, so the ranges cover {@code U+0001} to {@code U+FFFF};
- * code points above {@code U+7FFF} are written with a cast, as in {@code { 0x4E00, (short) 0x9FAF, 0 }} for the CJK
- * Unified Ideographs. Every range needs both code points, its first code point must not be above its last, and at least
- * one range must precede the terminating {@code 0}. Without explicit glyph ranges a font includes the default glyph
- * ranges, Basic Latin and Latin-1 Supplement ({@code U+0020} to {@code U+00FF}).
+ * <p>Every font includes Basic Latin and Latin-1 Supplement ({@code U+0020} to {@code U+00FF}), and its glyph ranges
+ * select the characters it includes in addition. They use Dear ImGui's zero-terminated range-pair format: pairs of
+ * first and last code points (both inclusive), followed by a {@code 0}. For example,
+ * {@code new short[] { 0x0100, 0x017F, 0 }} adds Latin Extended-A. Code points are read as unsigned 16-bit values, so
+ * the ranges cover {@code U+0001} to {@code U+FFFF}; code points above {@code U+7FFF} are written with a cast, as in
+ * {@code { 0x4E00, (short) 0x9FAF, 0 }} for the CJK Unified Ideographs. Every range needs both code points, its first
+ * code point must not be above its last, and at least one range must precede the terminating {@code 0}.
  */
 public final class ImGuiFont implements Font {
-    static final short[] DEFAULT_GLYPH_RANGES = buildGlyphRanges(new short[] { 0x0020, 0x00FF, 0 });
+    // The characters Dear ImGui loads into every font that it is given no glyph ranges for
+    private static final char FIRST_DEFAULT_CHAR = 0x0020;
+    private static final char LAST_DEFAULT_CHAR = 0x00FF;
+    static final short[] DEFAULT_GLYPH_RANGES =
+            buildGlyphRanges(new short[] { FIRST_DEFAULT_CHAR, LAST_DEFAULT_CHAR, 0 });
 
-    private final byte[] data;
+    // The font data as a stb_compress stream (see StbCompressedFontData)
+    private final byte[] compressedData;
     private final String source;
     private final int size;
-    // Dear ImGui keeps a raw pointer to the glyph ranges for the font's lifetime, but imgui-java passes it from a JNI
-    // critical array that is released after the call, so a moving GC may relocate the array while Dear ImGui still
-    // reads it. Keeping the array reachable does not prevent that; it is a known limitation of the imgui-java binding.
+    // Always includes the default characters
     private final short[] glyphRanges;
     private long contextPtr;
     private ImFont font;
     private volatile TextMetrics metrics;
 
-    ImGuiFont(byte[] data, String source, int size, short[] glyphRanges) {
-        this.data = data;
+    ImGuiFont(byte[] compressedData, String source, int size, short[] glyphRanges) {
+        this.compressedData = compressedData;
         this.source = source;
         this.size = size;
         this.glyphRanges = glyphRanges;
@@ -57,6 +59,9 @@ public final class ImGuiFont implements Font {
     // U+7FFF, so the ranges are validated and added here as unsigned values
     static short[] buildGlyphRanges(short[] glyphRanges) {
         ImFontGlyphRangesBuilder builder = new ImFontGlyphRangesBuilder();
+        for (char c = FIRST_DEFAULT_CHAR; c <= LAST_DEFAULT_CHAR; c++) {
+            builder.addChar(c);
+        }
         int index = 0;
         while (index < glyphRanges.length && glyphRanges[index] != 0) {
             if (index + 1 >= glyphRanges.length) {
@@ -82,8 +87,8 @@ public final class ImGuiFont implements Font {
         return builder.buildRanges();
     }
 
-    byte[] getData() {
-        return data;
+    byte[] getCompressedData() {
+        return compressedData;
     }
 
     String getSource() {

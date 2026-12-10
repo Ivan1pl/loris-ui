@@ -218,18 +218,19 @@ public class ImGuiJmeDisplay implements SceneProcessor {
     }
 
     /**
-     * Reads the given characters of a TrueType font from a file and registers it with this display. The file is read
-     * during this call.
+     * Reads a TrueType font from a file and registers it with this display. The font covers the given characters in
+     * addition to Basic Latin and Latin-1 Supplement, as described for {@link com.ivan1pl.lorisui.imgui.ImGuiFont}. The
+     * file is read during this call.
      * <p>
      * Fonts must be registered while the display is not attached, so register them before adding the display to a
      * viewport: jME calls {@link #initialize} on the first frame (or window resize) after that.
      *
      * @param ttfFilePath the file-system path of a TrueType ({@code .ttf}) font file; must not be null
      * @param size        the font size in pixels; must be positive
-     * @param glyphRanges the characters to load, in Dear ImGui's zero-terminated range-pair format: pairs of first and
-     *                    last code points (both inclusive), followed by a {@code 0}, for example
-     *                    {@code {0x0020, 0x00FF, 0x0100, 0x017F, 0}}; code points above {@code U+7FFF} are written
-     *                    with a cast, for example {@code (short) 0x9FAF}; must not be null
+     * @param glyphRanges the characters to load in addition to Basic Latin and Latin-1 Supplement, in Dear ImGui's
+     *                    zero-terminated range-pair format: pairs of first and last code points (both inclusive),
+     *                    followed by a {@code 0}, for example {@code {0x0100, 0x017F, 0}}; code points above
+     *                    {@code U+7FFF} are written with a cast, for example {@code (short) 0x9FAF}; must not be null
      * @return the registered font, which works only with this display and stays valid when the display is attached
      *         again
      * @throws NullPointerException     if {@code ttfFilePath} or {@code glyphRanges} is null
@@ -273,8 +274,9 @@ public class ImGuiJmeDisplay implements SceneProcessor {
     }
 
     /**
-     * Reads the given characters of a TrueType font from a class-path resource and registers it with this display.
-     * The resource is read during this call.
+     * Reads a TrueType font from a class-path resource and registers it with this display. The font covers the given
+     * characters in addition to Basic Latin and Latin-1 Supplement, as described for
+     * {@link com.ivan1pl.lorisui.imgui.ImGuiFont}. The resource is read during this call.
      * <p>
      * The path is a class-path resource name, where a leading {@code /} is optional. On the module path the resource
      * must be outside any Java package of a named module, or in a package that the application module opens
@@ -285,10 +287,11 @@ public class ImGuiJmeDisplay implements SceneProcessor {
      *
      * @param ttfResourcePath the class-path resource name of a TrueType ({@code .ttf}) font; must not be null
      * @param size            the font size in pixels; must be positive
-     * @param glyphRanges     the characters to load, in Dear ImGui's zero-terminated range-pair format: pairs of first
-     *                        and last code points (both inclusive), followed by a {@code 0}, for example
-     *                        {@code {0x0020, 0x00FF, 0x0100, 0x017F, 0}}; code points above {@code U+7FFF} are
-     *                        written with a cast, for example {@code (short) 0x9FAF}; must not be null
+     * @param glyphRanges     the characters to load in addition to Basic Latin and Latin-1 Supplement, in Dear
+     *                        ImGui's zero-terminated range-pair format: pairs of first and last code points (both
+     *                        inclusive), followed by a {@code 0}, for example {@code {0x0100, 0x017F, 0}}; code points
+     *                        above {@code U+7FFF} are written with a cast, for example {@code (short) 0x9FAF}; must not
+     *                        be null
      * @return the registered font, which works only with this display and stays valid when the display is attached
      *         again
      * @throws NullPointerException     if {@code ttfResourcePath} or {@code glyphRanges} is null

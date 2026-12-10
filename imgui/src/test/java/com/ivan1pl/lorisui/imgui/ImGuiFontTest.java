@@ -9,16 +9,27 @@ class ImGuiFontTest {
         short[] cjk = { 0x4E00, (short) 0x9FAF, 0 };
         short[] top = { (short) 0xFF00, (short) 0xFFFF, 0 };
 
-        Assertions.assertArrayEquals(cjk, ImGuiFont.buildGlyphRanges(cjk));
-        Assertions.assertArrayEquals(top, ImGuiFont.buildGlyphRanges(top));
+        Assertions.assertArrayEquals(new short[] { 0x0020, 0x00FF, 0x4E00, (short) 0x9FAF, 0 },
+                ImGuiFont.buildGlyphRanges(cjk));
+        Assertions.assertArrayEquals(new short[] { 0x0020, 0x00FF, (short) 0xFF00, (short) 0xFFFF, 0 },
+                ImGuiFont.buildGlyphRanges(top));
     }
 
     @Test
     void shouldKeepRangeCrossingU8000AndMergeAdjacentRanges() {
-        short[] ranges = { 0x0020, 0x007F, 0x7F00, (short) 0x80FF, (short) 0x8100, (short) 0x81FF, 0 };
+        short[] ranges = { 0x0100, 0x017F, 0x7F00, (short) 0x80FF, (short) 0x8100, (short) 0x81FF, 0 };
 
-        Assertions.assertArrayEquals(new short[] { 0x0020, 0x007F, 0x7F00, (short) 0x81FF, 0 },
+        Assertions.assertArrayEquals(new short[] { 0x0020, 0x017F, 0x7F00, (short) 0x81FF, 0 },
                 ImGuiFont.buildGlyphRanges(ranges));
+    }
+
+    @Test
+    void shouldAlwaysIncludeBasicLatinAndLatin1Supplement() {
+        Assertions.assertArrayEquals(new short[] { 0x0020, 0x00FF, 0 }, ImGuiFont.DEFAULT_GLYPH_RANGES);
+        Assertions.assertArrayEquals(new short[] { 0x0020, 0x00FF, 0 },
+                ImGuiFont.buildGlyphRanges(new short[] { 0x0041, 0x005A, 0 }));
+        Assertions.assertArrayEquals(new short[] { 0x0020, 0x00FF, 0x0400, 0x04FF, 0 },
+                ImGuiFont.buildGlyphRanges(new short[] { 0x0400, 0x04FF, 0 }));
     }
 
     @Test
