@@ -335,8 +335,8 @@ public class PanelRenderer extends Renderer<Panel> {
     // Draws every component at the same position, each in a child window that sizes itself to the component. Dear
     // ImGui draws a window's own items below all of its child windows and gives the mouse to the child begun last,
     // so a component covers the ones before it only when each of them has a window of its own. A layer, which has the
-    // size of its component, lets the mouse through exactly when that component does: a panel by its own setting, any
-    // other component by the setting of this panel.
+    // size of its component, lets the mouse through exactly when that component does: a panel by its own setting, a
+    // line always, any other component by the setting of this panel.
     private void renderLayers(Panel component, String id, int w, int h, RendererProvider rendererProvider,
                               BundleKeyResolver bundleKeyResolver, boolean enableInput) {
         boolean ignoreMouseInput = component.isIgnoreMouseInput();
@@ -344,7 +344,11 @@ public class PanelRenderer extends Renderer<Panel> {
         float posY = ImGui.getCursorPosY();
         for (int i = 0; i < component.getContent().size(); ++i) {
             Component c = component.getContent().get(i).apply(w, h);
-            boolean layerIgnoresMouseInput = c instanceof Panel panel ? panel.isIgnoreMouseInput() : ignoreMouseInput;
+            boolean layerIgnoresMouseInput = switch (c) {
+                case Panel panel -> panel.isIgnoreMouseInput();
+                case Line _ -> true;
+                default -> ignoreMouseInput;
+            };
             ImGui.setCursorPos(posX, posY);
             ImGui.beginChild(id + "_layer_" + i, 0, 0, CHILD_FLAGS_LAYER,
                     FLAGS_LAYER | WindowInputFlags.of(enableInput, layerIgnoresMouseInput));

@@ -2,6 +2,7 @@ package com.ivan1pl.lorisui.example.lwjgl;
 
 import com.ivan1pl.lorisui.api.font.Font;
 import com.ivan1pl.lorisui.example.shared.ExampleFocusScreen;
+import com.ivan1pl.lorisui.example.shared.ExampleLineScreen;
 import com.ivan1pl.lorisui.example.shared.ExampleScreen;
 import com.ivan1pl.lorisui.example.shared.ExampleScrollScreen;
 import com.ivan1pl.lorisui.example.shared.ExampleSettings;
@@ -82,9 +83,12 @@ public class LorisLwjglGlfwGl3Example {
             }, () -> display.setCurrentScreen(ExampleSettings.FOCUS_SCREEN_NAME)));
             display.addScreen(ExampleSettings.FOCUS_SCREEN_NAME,
                     new ExampleFocusScreen(font, () -> display.setCurrentScreen(ExampleSettings.SCREEN_NAME),
-                            () -> display.setCurrentScreen(ExampleSettings.SCROLL_SCREEN_NAME)));
+                            () -> display.setCurrentScreen(ExampleSettings.SCROLL_SCREEN_NAME),
+                            () -> display.setCurrentScreen(ExampleSettings.LINE_SCREEN_NAME)));
             display.addScreen(ExampleSettings.SCROLL_SCREEN_NAME,
                     new ExampleScrollScreen(font, () -> display.setCurrentScreen(ExampleSettings.FOCUS_SCREEN_NAME)));
+            display.addScreen(ExampleSettings.LINE_SCREEN_NAME,
+                    new ExampleLineScreen(font, () -> display.setCurrentScreen(ExampleSettings.FOCUS_SCREEN_NAME)));
             display.setCurrentScreen(ExampleSettings.SCREEN_NAME);
             display.initialize();
             runLoop(window, display);

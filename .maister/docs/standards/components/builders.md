@@ -1,7 +1,7 @@
 # Component & Style Builders
 
 ### Nested Static Builder per Component and Style
-Every Component and Style has a nested `public static class Builder` and a non-public constructor; instances are created only through a static factory (`builder()`, or `panelBuilder(id)` / `buttonBuilder(id)` / `popupBuilder(id)` for id-based panels). The Builder has a private no-arg constructor, fields initialised to defaults, fluent setters named exactly after the property (no `with`/`set` prefix) returning `this`, and a terminal `build()` that passes all fields to the private constructor. Related values are grouped in one setter (`size(w, h)`, `value(getter, setter)`).
+Every Component and Style has a nested `public static class Builder` and a non-public constructor; instances are created only through a static factory (`builder()`, or `panelBuilder(id)` / `buttonBuilder(id)` / `popupBuilder(id)` for id-based panels, or a factory named after the type, such as `lineBuilder()` / `arrowBuilder()`, in a component class whose subclasses have builders of their own and in each of those subclasses). A static `builder()` in such a subclass does not compile, because it cannot hide the inherited one with an unrelated return type. The Builder has a private no-arg constructor, fields initialised to defaults, fluent setters named exactly after the property (no `with`/`set` prefix) returning `this`, and a terminal `build()` that passes all fields to the private constructor. Related values are grouped in one setter (`size(w, h)`, `value(getter, setter)`).
 
 ```java
 public static Builder builder() {
@@ -25,8 +25,8 @@ public static class Builder {
 }
 ```
 
-### Self-Typed BaseBuilder for Panel Subclasses
-Panel-derived components (Button, Popup, ModalPopup) use `Panel.BaseBuilder<PanelType extends Panel, BuilderType extends BaseBuilder<PanelType, BuilderType>>`. `BaseBuilder` is package-private, as are its constructor, `doBuild(...)` and the nested `PanelFactory`, and `Panel`'s constructor; the Panel family is therefore closed to `api.component`. Its public setters still appear on, and chain from, each public `Builder`. Shared setters return `(BuilderType) this` under method-level `@SuppressWarnings("unchecked")`. Subclass builders are `public static class Builder extends BaseBuilder<Sub, Builder>`, add their own fields/setters, and implement `build()` via `doBuild(...)` with a constructor reference or lambda. Panel subclass constructors are private and take the full base parameter list first.
+### Self-Typed BaseBuilder for Component Families
+A base component whose subclasses share its builder properties, such as `Panel` (`Button`, `Popup`, `ModalPopup`) or `Line` (`Arrow`), declares them in a nested `BaseBuilder<XType extends X, BuilderType extends BaseBuilder<XType, BuilderType>>`. `BaseBuilder` is package-private, as are its constructor, `doBuild(...)` and the nested factory interface (`PanelFactory`, `LineFactory`), and the base component's constructor; the family is therefore closed to `api.component`. Its public setters still appear on, and chain from, each public `Builder`. Shared setters return `(BuilderType) this` under method-level `@SuppressWarnings("unchecked")`. The builders of the base component itself and of each subclass are `public static class Builder extends BaseBuilder<Sub, Builder>` (`BaseBuilder<Line, Builder>` in `Line`), add their own fields/setters, and implement `build()` via `doBuild(...)` with a constructor reference or lambda. Subclass constructors are private and take the full base parameter list first.
 
 ```java
 public static class Builder extends BaseBuilder<ModalPopup, Builder> {

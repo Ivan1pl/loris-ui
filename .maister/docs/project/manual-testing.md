@@ -17,7 +17,7 @@ The `examples` project is the manual test bed. It has six run tasks, one per hos
 
 - Run them one at a time, or all six at once with `./gradlew runAllExamples` (each in its own JVM; the task fails naming every failed example once all have exited).
 - For SDL_GPU and Vulkan, pass `-Dlorisui.example.gpuDebug=true` (also to `runAllExamples`): SDL_GPU creates its device in debug mode with validation, Vulkan enables `VK_LAYER_KHRONOS_validation` (from the Vulkan SDK) with a debug messenger. Checks run with it must produce no validation errors.
-- The three shared screens are used: `ExampleScreen` (components, the "Canvas" tab, "Hide UI", the "Focus" button), `ExampleFocusScreen` (keyboard navigation and focusable components, reached through "Focus", left through "Back") and `ExampleScrollScreen` (the panel scroll position, reached through "Scroll" on the focus screen, left through "Back" to the focus screen).
+- The four shared screens are used: `ExampleScreen` (components, the "Canvas" tab, "Hide UI", the "Focus" button), `ExampleFocusScreen` (keyboard navigation and focusable components, reached through "Focus", left through "Back"), `ExampleScrollScreen` (the panel scroll position, reached through "Scroll" on the focus screen, left through "Back" to the focus screen) and `ExampleLineScreen` (lines and arrows, reached through "Lines" on the focus screen, left through "Back" to the focus screen).
 - In the jME examples F1 toggles the UI (removing and re-adding the display, so it also exercises re-attach); "Hide UI" removes the display from inside a frame. In the LWJGL examples "Hide UI" closes the display for good.
 
 ## Native Lifecycle
@@ -258,6 +258,22 @@ On all six examples, on `ExampleScreen`'s "Tab 3":
 5. Switching to another tab and back shows the four components as in check (1).
 
 The panel `NONE` layout checks have not been verified yet (pending the first manual pass).
+
+## Lines and Arrows
+
+What this covers: the drawing of `LineRenderer` with Dear ImGui's real draw list, and lines above other components in a `Layout.NONE` panel.
+
+On one example (lines are drawn the same way with every host and graphics API), on `ExampleLineScreen`, whose status text names the current style:
+
+1. "Line", "Thickness", "Color", "Arrow" and "Head" change every line and arrow at once, except the brown one at the bottom right.
+2. Horizontal and vertical lines are sharp at every thickness, and so are their dashes and dots.
+3. Dashes and dots continue around the corners, and the line that turns back sharply has no long spike at its corner.
+4. Every arrow points along its last segment, with its tip at the same point in all three arrow styles, and there is no gap between a solid line and its head.
+5. In the translucent red, a solid line is not darker at its right-angled corners or where it meets its head. It is darker only where it crosses itself, at the sharp corner.
+6. The "Clicks" button shows its hover look and counts a click also under the arrow that crosses it.
+7. "Move" moves the end of one arrow, and resizing the window moves the end of another; neither stays clipped.
+
+Checks (2) to (5) and the click of check (6) were last verified with Dear ImGui 1.92.7 on GLFW + OpenGL 3 (2026-12-21), for a part of the style combinations, with the screen drawn into a hidden window and read back; checks (1) and (7) and the hover look of check (6) are pending.
 
 ## Panels That Ignore Mouse Input
 

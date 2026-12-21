@@ -35,6 +35,10 @@
  * {@link com.ivan1pl.lorisui.api.component.Canvas.WheelAction} callbacks, with the pressed
  * {@link com.ivan1pl.lorisui.api.component.MouseButton}.
  *
+ * <p>A {@link com.ivan1pl.lorisui.api.component.Line} and an {@link com.ivan1pl.lorisui.api.component.Arrow} connect
+ * points with straight segments, for example between the components of a panel with
+ * {@link com.ivan1pl.lorisui.api.component.Layout#NONE}.
+ *
  * <p>{@link com.ivan1pl.lorisui.api.component.Button}, {@link com.ivan1pl.lorisui.api.component.TextInput},
  * {@link com.ivan1pl.lorisui.api.component.NumberInput} and {@link com.ivan1pl.lorisui.api.component.ComboBox} can be
  * disabled, and then ignore the user and are skipped by keyboard navigation. Disabled inputs and combo boxes are

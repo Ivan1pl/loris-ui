@@ -15,7 +15,7 @@ public enum Layout {
     /**
      * Does not arrange the content: every component is placed at the top-left corner of the panel's content area, so
      * the components overlap. A component added later is drawn on top of the components added before it and, within
-     * its bounds, takes the pointer input instead of them.
+     * its bounds, takes the pointer input instead of them, except for a {@link Line}, which never takes it.
      */
     NONE
 }

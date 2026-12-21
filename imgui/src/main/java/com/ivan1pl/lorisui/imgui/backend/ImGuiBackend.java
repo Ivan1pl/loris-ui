@@ -123,6 +123,7 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
         renderers.put(ProgressBar.class, new ProgressBarRenderer());
         renderers.put(TabbedPanel.class, new TabbedPanelRenderer());
         renderers.put(Canvas.class, new CanvasRenderer());
+        renderers.put(Line.class, new LineRenderer());
         this.renderers = renderers;
 
         Map<Class<? extends Style>, StyleApplier<?>> styleAppliers = new HashMap<>();
