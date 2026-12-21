@@ -390,6 +390,64 @@ class PanelScrollTrackerTest {
 
     @ParameterizedTest
     @EnumSource(PanelScrollTracker.Axis.class)
+    void shouldMoveFromPreviousOffsetWithinRangeWhenWheelTurned(PanelScrollTracker.Axis axis) {
+        PanelScrollTracker tracker = new PanelScrollTracker(axis);
+        Panel panel = panel("a");
+
+        float neverDrawn = drawWithWheel(tracker, panel, 1, 10f, 40f, 100f);
+        float moved = drawWithWheel(tracker, panel, 2, 10f, 50f, 100f);
+        float notTurned = drawWithWheel(tracker, panel, 3, 0f, 50f, 100f);
+        float beyondEnd = drawWithWheel(tracker, panel, 4, 500f, 100f, 100f);
+        float beyondStart = drawWithWheel(tracker, panel, 5, Float.NEGATIVE_INFINITY, 0f, 100f);
+        float afterSkip = drawWithWheel(tracker, panel, 7, 10f, 0f, 100f);
+
+        Assertions.assertEquals(NO_TARGET, neverDrawn, DELTA);
+        Assertions.assertEquals(50f, moved, DELTA);
+        Assertions.assertEquals(NO_TARGET, notTurned, DELTA);
+        Assertions.assertEquals(100f, beyondEnd, DELTA);
+        Assertions.assertEquals(0f, beyondStart, DELTA);
+        Assertions.assertEquals(NO_TARGET, afterSkip, DELTA);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PanelScrollTracker.Axis.class)
+    void shouldScrollOnlyWhenContentOverflowedAtLastDraw(PanelScrollTracker.Axis axis) {
+        PanelScrollTracker tracker = new PanelScrollTracker(axis);
+        Panel panel = panel("a");
+
+        boolean neverDrawn = tracker.scrolls(ID_A);
+        draw(tracker, panel, ID_A, 1, 0f, 100f);
+        boolean overflowed = tracker.scrolls(ID_A);
+        draw(tracker, panel, ID_A, 2, 0f, 0f);
+        boolean fits = tracker.scrolls(ID_A);
+
+        Assertions.assertFalse(neverDrawn);
+        Assertions.assertTrue(overflowed);
+        Assertions.assertFalse(fits);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PanelScrollTracker.Axis.class)
+    void shouldAddUpWheelDistancesBelowOnePixelUntilOffsetMovesOtherwise(PanelScrollTracker.Axis axis) {
+        PanelScrollTracker tracker = new PanelScrollTracker(axis);
+        Panel panel = panel("a");
+        drawWithWheel(tracker, panel, 1, 0f, 40f, 100f);
+
+        float first = drawWithWheel(tracker, panel, 2, 0.4f, 40f, 100f);
+        drawWithWheel(tracker, panel, 3, 0f, 40f, 100f);
+        float second = drawWithWheel(tracker, panel, 4, 0.4f, 41f, 100f);
+        float third = drawWithWheel(tracker, panel, 5, 0.4f, 41f, 100f);
+        drawWithWheel(tracker, panel, 6, 0f, 70f, 100f);
+        float afterDrag = drawWithWheel(tracker, panel, 7, 0.4f, 70f, 100f);
+
+        Assertions.assertEquals(40.4f, first, 1e-4f);
+        Assertions.assertEquals(40.8f, second, 1e-4f);
+        Assertions.assertEquals(41.2f, third, 1e-4f);
+        Assertions.assertEquals(70.4f, afterDrag, 1e-4f);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PanelScrollTracker.Axis.class)
     void shouldKeepRequestRenewedBetweenScrollTargetAndUpdate(PanelScrollTracker.Axis axis) {
         PanelScrollTracker tracker = new PanelScrollTracker(axis);
         Panel panel = panel("a");
@@ -438,6 +496,15 @@ class PanelScrollTrackerTest {
     private static float draw(PanelScrollTracker tracker, Panel panel, int id, int frame, float offset, float range) {
         float target = tracker.scrollTarget(panel, id, frame);
         tracker.update(panel, id, frame, offset, range);
+        return target;
+    }
+
+    // Draws the panel with the given wheel distance and returns the target of the wheel
+    private static float drawWithWheel(PanelScrollTracker tracker, Panel panel, int frame, float distance,
+                                       float offset, float range) {
+        tracker.scrollTarget(panel, ID_A, frame);
+        float target = tracker.wheelTarget(ID_A, frame, distance);
+        tracker.update(panel, ID_A, frame, offset, range);
         return target;
     }
 

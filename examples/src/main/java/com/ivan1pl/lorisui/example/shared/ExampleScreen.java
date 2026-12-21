@@ -68,13 +68,13 @@ public class ExampleScreen extends LorisScreen {
             .rounding(10f)
             .size(15f)
             .build();
-    private static final ImageMode IMAGE_MODE_BUTTON =
+    static final ImageMode IMAGE_MODE_BUTTON =
             ImageMode.spriteResize(40, 40, 2, 5, 30, 5, 5, 5, 30, 5, 30, 5, 30, 5, 5);
-    private static final ImageMode IMAGE_MODE_BUTTON_H =
+    static final ImageMode IMAGE_MODE_BUTTON_H =
             ImageMode.spriteResize(40, 40, 3, 5, 30, 5, 5, 5, 30, 5, 30, 5, 30, 5, 5);
-    private static final ImageMode IMAGE_MODE_BUTTON_A =
+    static final ImageMode IMAGE_MODE_BUTTON_A =
             ImageMode.spriteResize(40, 40, 4, 5, 30, 5, 5, 5, 30, 5, 30, 5, 30, 5, 5);
-    private static final ImageMode IMAGE_MODE_BUTTON_D =
+    static final ImageMode IMAGE_MODE_BUTTON_D =
             ImageMode.spriteResize(40, 40, 5, 5, 30, 5, 5, 5, 30, 5, 30, 5, 30, 5, 5);
     private static final ImageMode IMAGE_MODE_TAB_MID =
             ImageMode.spriteResize(40, 40, 10, 19, 2, 19, 20, 19, 2, 19, 15, 19, 2, 19, 5);

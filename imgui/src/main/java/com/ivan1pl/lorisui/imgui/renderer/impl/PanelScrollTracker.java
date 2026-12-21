@@ -21,6 +21,8 @@ final class PanelScrollTracker {
     private long judgedStamp;
     private float judgedRequest;
     private float judgedTarget;
+    // The offset asked for by wheelTarget, consumed by the update that follows it
+    private float wheelTarget = NO_TARGET;
 
     PanelScrollTracker(Axis axis) {
         this.axis = axis;
@@ -48,6 +50,24 @@ final class PanelScrollTracker {
         return judgedTarget;
     }
 
+    // Called after scrollTarget and before the same Begin, with the distance that the mouse wheel scrolls the window in
+    // this frame; a negative result means no scroll is applied. Dear ImGui scrolls by whole pixels, so the part of
+    // the distance it rounded off before is added, or a slow panel would never move with small wheel motions
+    float wheelTarget(int id, int frame, float distance) {
+        wheelTarget = NO_TARGET;
+        Entry entry = entries.get(id);
+        if (distance != 0 && entry != null && entry.frame == frame - 1) {
+            wheelTarget = Math.clamp(entry.offset + entry.remainder + distance, 0f, entry.range);
+        }
+        return wheelTarget;
+    }
+
+    // Whether the content overflowed in this direction at the last draw of the ID
+    boolean scrolls(int id) {
+        Entry entry = entries.get(id);
+        return entry != null && entry.range > 0;
+    }
+
     // Called after that Begin, with the window's scroll offset and range in this direction, or with a range of 0 when
     // the panel does not scroll in it, which drops a request like content that fits. Only the first draw of an ID in a
     // frame is recorded, so a further draw in the same frame only reports its position. The clear checks run against
@@ -64,11 +84,13 @@ final class PanelScrollTracker {
         if (entry == null) {
             entry = new Entry();
             entries.put(id, entry);
-            entry.record(frame, range, false, judgedHere, judgedStamp);
+            entry.record(frame, offset, range, false, judgedHere, judgedStamp);
         } else if (entry.frame != frame) {
-            entry.record(frame, range, entry.frame == frame - 1, judgedHere, judgedStamp);
+            entry.updateRemainder(offset, wheelTarget);
+            entry.record(frame, offset, range, entry.frame == frame - 1, judgedHere, judgedStamp);
         }
         judged = false;
+        wheelTarget = NO_TARGET;
     }
 
     // Judged only when the same request was already pending at the draw in the previous frame, as the range read after
@@ -103,6 +125,7 @@ final class PanelScrollTracker {
             entries.clear();
         }
         judged = false;
+        wheelTarget = NO_TARGET;
         currentFrame = frame;
     }
 
@@ -170,13 +193,28 @@ final class PanelScrollTracker {
 
     private static final class Entry {
         private int frame;
+        private float offset;
+        // The part of the wheel's scroll distance that rounding the offset to whole pixels left out
+        private float remainder;
         private float range;
         private boolean rangeKnown;
         private boolean requestSeen;
         private long requestStamp;
 
-        private void record(int frame, float range, boolean rangeKnown, boolean requestSeen, long requestStamp) {
+        // Kept while the wheel rests, and dropped when anything else than the wheel moved the window
+        private void updateRemainder(float offset, float wheelTarget) {
+            if (wheelTarget >= 0) {
+                float difference = wheelTarget - offset;
+                remainder = Math.abs(difference) <= TOLERANCE ? difference : 0f;
+            } else if (offset != this.offset) {
+                remainder = 0f;
+            }
+        }
+
+        private void record(int frame, float offset, float range, boolean rangeKnown, boolean requestSeen,
+                            long requestStamp) {
             this.frame = frame;
+            this.offset = offset;
             this.range = range;
             this.rangeKnown = rangeKnown;
             this.requestSeen = requestSeen;

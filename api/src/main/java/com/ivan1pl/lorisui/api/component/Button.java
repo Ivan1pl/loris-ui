@@ -46,14 +46,15 @@ public class Button extends Panel implements Focusable {
     private Button(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                    IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
                    List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
-                   ScrollDirection scrollDirection, boolean grabsMouseWheel, boolean ignoreMouseInput,
-                   int paddingTop, int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction,
+                   ScrollDirection scrollDirection, boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
+                   boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft,
+                   int paddingRight, HoverAction hoverAction,
                    Supplier<Background> activeBackground, Supplier<Background> hoveredBackground,
                    Supplier<Background> disabledBackground, Supplier<Boolean> enabled, Runnable action,
                    FocusAction focusAction) {
         super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollDirection,
-                grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight,
-                hoverAction);
+                grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft,
+                paddingRight, hoverAction);
         this.activeBackground = activeBackground;
         this.hoveredBackground = hoveredBackground;
         this.disabledBackground = disabledBackground;
@@ -432,11 +433,11 @@ public class Button extends Panel implements Focusable {
         @Override
         public Button build() {
             return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                            scrollDirection, grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom,
-                            paddingLeft, paddingRight, hoverAction) ->
+                            scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
+                            paddingBottom, paddingLeft, paddingRight, hoverAction) ->
                     new Button(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                            scrollDirection, grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom,
-                            paddingLeft, paddingRight, hoverAction, activeBackground, hoveredBackground,
+                            scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
+                            paddingBottom, paddingLeft, paddingRight, hoverAction, activeBackground, hoveredBackground,
                             disabledBackground, enabled, action, focusAction));
         }
     }

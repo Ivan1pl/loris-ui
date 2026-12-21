@@ -9,11 +9,15 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class ExampleScrollScreen extends LorisScreen {
     private static final int LINE_COUNT = 30;
     private static final int CELL_COUNT = 12;
     private static final int WIDE_ROW_COUNT = 6;
+    private static final float MIN_SCROLL_SPEED = 0.25f;
+    private static final float MAX_SCROLL_SPEED = 4f;
     private final Panel scrollPanel;
     private final Panel stripPanel;
     private final Panel bothPanel;
@@ -21,6 +25,8 @@ public class ExampleScrollScreen extends LorisScreen {
     private final ModalPopup modalPopup;
     private final Panel panel;
     private boolean modalOpen;
+    private float verticalScrollSpeed = 1f;
+    private float stripScrollSpeed = 1f;
 
     public ExampleScrollScreen(Font font, Runnable backAction) {
         Objects.requireNonNull(backAction, "backAction");
@@ -29,7 +35,8 @@ public class ExampleScrollScreen extends LorisScreen {
         Panel.Builder stripPanelBuilder = Panel.panelBuilder("scroll_strip")
                 .size(540, 50)
                 .layout(Layout.HORIZONTAL)
-                .scrollDirection(ScrollDirection.HORIZONTAL);
+                .scrollDirection(ScrollDirection.HORIZONTAL)
+                .scrollSpeed(() -> stripScrollSpeed);
         for (int cell = 1; cell <= CELL_COUNT; cell++) {
             stripPanelBuilder.addContent(Text.builder()
                     .width(90)
@@ -43,6 +50,7 @@ public class ExampleScrollScreen extends LorisScreen {
                 .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_TAB_CONTENT)
                 .padding(10)
                 .paddingRight(0)
+                .scrollSpeed(() -> verticalScrollSpeed)
                 .addStyle(ExampleScreen.SCROLLBAR_STYLE)
                 .addContent(stripPanel);
         for (int line = 1; line <= LINE_COUNT; line++) {
@@ -75,8 +83,8 @@ public class ExampleScrollScreen extends LorisScreen {
                         () -> modalOpen = false, font))
                 .build();
         this.panel = Panel.panelBuilder("scroll_panel")
-                .size(600, 470)
-                .position((w, _) -> w / 2 - 300, (_, h) -> h / 2 - 235)
+                .size(600, 510)
+                .position((w, _) -> w / 2 - 300, (_, h) -> h / 2 - 255)
                 .layout(Layout.VERTICAL)
                 .padding(15)
                 .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_PANEL_BG)
@@ -113,6 +121,20 @@ public class ExampleScrollScreen extends LorisScreen {
                 .addContent(Spacer.builder()
                         .height(10)
                         .build())
+                .addContent(Panel.panelBuilder("scroll_speeds")
+                        .size(570, 30)
+                        .layout(Layout.HORIZONTAL)
+                        .addContent(createSpeedControl("scroll_vertical_speed", "global.scrollVerticalSpeed",
+                                () -> verticalScrollSpeed, speed -> verticalScrollSpeed = speed, font))
+                        .addContent(Spacer.builder()
+                                .width(10)
+                                .build())
+                        .addContent(createSpeedControl("scroll_strip_speed", "global.scrollStripSpeed",
+                                () -> stripScrollSpeed, speed -> stripScrollSpeed = speed, font))
+                        .build())
+                .addContent(Spacer.builder()
+                        .height(10)
+                        .build())
                 .addContent(Panel.panelBuilder("scroll_directions")
                         .size(570, 110)
                         .layout(Layout.HORIZONTAL)
@@ -145,7 +167,7 @@ public class ExampleScrollScreen extends LorisScreen {
                         .font(font)
                         .localizedText("global.scrollStripPosition")
                         .append(" ")
-                        .append(() -> formatPosition(stripPanel.getHorizontalScrollPosition()))
+                        .append(() -> formatNumber(stripPanel.getHorizontalScrollPosition()))
                         .append("   ")
                         .appendLocalized("global.scrollBothPosition")
                         .append(" ")
@@ -166,11 +188,11 @@ public class ExampleScrollScreen extends LorisScreen {
                                 .font(font)
                                 .localizedText("global.scrollPosition")
                                 .append(" ")
-                                .append(() -> formatPosition(scrollPanel.getVerticalScrollPosition()))
+                                .append(() -> formatNumber(scrollPanel.getVerticalScrollPosition()))
                                 .append("   ")
                                 .appendLocalized("global.scrollModalPosition")
                                 .append(" ")
-                                .append(() -> formatPosition(modalPopup.getVerticalScrollPosition()))
+                                .append(() -> formatNumber(modalPopup.getVerticalScrollPosition()))
                                 .build())
                         .addContent(Spacer.builder()
                                 .width(10)
@@ -210,6 +232,48 @@ public class ExampleScrollScreen extends LorisScreen {
         }
     }
 
+    // A label with the current speed and two buttons that halve and double it, so the normal speed is met exactly
+    private static Panel createSpeedControl(String id, String textKey, Supplier<Float> speed,
+                                            Consumer<Float> speedSetter, Font font) {
+        return Panel.panelBuilder(id)
+                .size(280, 30)
+                .layout(Layout.HORIZONTAL)
+                .addContent(Text.builder()
+                        .width(210)
+                        .font(font)
+                        .localizedText(textKey)
+                        .append(" ")
+                        .append(() -> formatNumber(speed.get()))
+                        .build())
+                .addContent(createSpeedButton(id + "_minus", "-", () -> speed.get() > MIN_SCROLL_SPEED,
+                        () -> speedSetter.accept(speed.get() / 2), font))
+                .addContent(Spacer.builder()
+                        .width(10)
+                        .build())
+                .addContent(createSpeedButton(id + "_plus", "+", () -> speed.get() < MAX_SCROLL_SPEED,
+                        () -> speedSetter.accept(speed.get() * 2), font))
+                .build();
+    }
+
+    private static Button createSpeedButton(String id, String text, Supplier<Boolean> enabled, Runnable action,
+                                            Font font) {
+        return Button.buttonBuilder(id)
+                .size(30, 30)
+                .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_BUTTON)
+                .hoveredBackgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_BUTTON_H)
+                .activeBackgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_BUTTON_A)
+                .disabledBackgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_BUTTON_D)
+                .enabled(enabled)
+                .action(action)
+                .addContent(Text.builder()
+                        .width(30)
+                        .align(Text.Align.CENTER)
+                        .font(font)
+                        .text(text)
+                        .build())
+                .build();
+    }
+
     // Wider and taller than its panel, with a marker at each end of every row
     private static Panel createWidePanel(String id, ScrollDirection scrollDirection, Font font) {
         Panel.Builder builder = Panel.panelBuilder(id)
@@ -238,12 +302,12 @@ public class ExampleScrollScreen extends LorisScreen {
     }
 
     private static String formatPositions(Panel panel) {
-        return formatPosition(panel.getHorizontalScrollPosition()) + ", "
-                + formatPosition(panel.getVerticalScrollPosition());
+        return formatNumber(panel.getHorizontalScrollPosition()) + ", "
+                + formatNumber(panel.getVerticalScrollPosition());
     }
 
-    private static String formatPosition(float position) {
-        return String.format(Locale.ROOT, "%.2f", position);
+    private static String formatNumber(float value) {
+        return String.format(Locale.ROOT, "%.2f", value);
     }
 
     // Sent from a timer thread rather than the UI thread, to exercise the any-thread contract of the request

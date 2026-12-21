@@ -101,6 +101,7 @@ public class Panel implements Component {
     private final Supplier<Panel> tooltip;
     private final ScrollDirection scrollDirection;
     private final boolean grabsMouseWheel;
+    private final Supplier<Float> scrollSpeed;
     private final boolean ignoreMouseInput;
     private final int paddingTop;
     private final int paddingBottom;
@@ -113,8 +114,9 @@ public class Panel implements Component {
     Panel(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
           IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
           List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
-          ScrollDirection scrollDirection, boolean grabsMouseWheel, boolean ignoreMouseInput, int paddingTop,
-          int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction) {
+          ScrollDirection scrollDirection, boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
+          boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
+          HoverAction hoverAction) {
         this.id = id;
         this.x = x;
         this.y = y;
@@ -128,6 +130,7 @@ public class Panel implements Component {
         this.tooltip = tooltip;
         this.scrollDirection = scrollDirection;
         this.grabsMouseWheel = grabsMouseWheel;
+        this.scrollSpeed = scrollSpeed;
         this.ignoreMouseInput = ignoreMouseInput;
         this.paddingTop = paddingTop;
         this.paddingBottom = paddingBottom;
@@ -283,6 +286,25 @@ public class Panel implements Component {
     @Deprecated(since = "1.1", forRemoval = true)
     public boolean isScrollable() {
         return isGrabsMouseWheel();
+    }
+
+    /**
+     * Returns how fast the mouse wheel scrolls the panel, evaluated on each call, as a multiple of the backend's
+     * normal speed: 2.0 scrolls twice as far for the same wheel motion, and 0.5 half as far. It applies in every
+     * direction in which the mouse wheel scrolls the panel, and to nothing else: the scrollbars and requested scroll
+     * positions are not affected.
+     *
+     * <p>The setting applies only to the panel's own content. A panel nested in it scrolls with its own scroll speed,
+     * and while the panel does not {@linkplain #isGrabsMouseWheel() grab the mouse wheel}, the setting has no effect.
+     * Backends that lack the feature may ignore this setting.
+     *
+     * @return the scroll speed; always finite and greater than 0
+     * @throws IllegalArgumentException if the supplied scroll speed is not finite or not greater than 0
+     */
+    public float getScrollSpeed() {
+        float scrollSpeed = this.scrollSpeed.get();
+        requireScrollSpeed(scrollSpeed);
+        return scrollSpeed;
     }
 
     /**
@@ -645,6 +667,12 @@ public class Panel implements Component {
         return new Builder(id);
     }
 
+    private static void requireScrollSpeed(float scrollSpeed) {
+        if (!Float.isFinite(scrollSpeed) || scrollSpeed <= 0) {
+            throw new IllegalArgumentException("Scroll speed must be finite and greater than 0: " + scrollSpeed);
+        }
+    }
+
     /**
      * An action run when the hover of a panel starts or ends, as described in the
      * {@linkplain Panel class description}.
@@ -674,6 +702,7 @@ public class Panel implements Component {
         private Supplier<Panel> tooltip = () -> null;
         private ScrollDirection scrollDirection = ScrollDirection.VERTICAL;
         private boolean grabsMouseWheel = true;
+        private Supplier<Float> scrollSpeed = () -> 1f;
         private boolean ignoreMouseInput = false;
         private int paddingTop = 0;
         private int paddingBottom = 0;
@@ -1002,6 +1031,36 @@ public class Panel implements Component {
         }
 
         /**
+         * Sets a fixed speed at which the mouse wheel scrolls the panel, as described for
+         * {@link Panel#getScrollSpeed()}: the higher the value, the faster. Defaults to 1.0, the backend's normal
+         * speed. Backends that lack the feature may ignore this setting.
+         *
+         * @param scrollSpeed the scroll speed, as a multiple of the normal speed; must be finite and greater than 0
+         * @return this builder
+         * @throws IllegalArgumentException if {@code scrollSpeed} is not finite or not greater than 0
+         */
+        public BuilderType scrollSpeed(float scrollSpeed) {
+            requireScrollSpeed(scrollSpeed);
+            return scrollSpeed(() -> scrollSpeed);
+        }
+
+        /**
+         * Sets a dynamic speed at which the mouse wheel scrolls the panel, evaluated each time the panel is drawn and
+         * on each call to {@link Panel#getScrollSpeed()}.
+         *
+         * @param scrollSpeed supplies the scroll speed, as a multiple of the normal speed; must not be null and must
+         *                    not return {@code null} or a value that is not finite or not greater than 0
+         * @return this builder
+         * @throws NullPointerException if {@code scrollSpeed} is {@code null}
+         * @see #scrollSpeed(float)
+         */
+        @SuppressWarnings("unchecked")
+        public BuilderType scrollSpeed(Supplier<Float> scrollSpeed) {
+            this.scrollSpeed = Objects.requireNonNull(scrollSpeed, "scrollSpeed");
+            return (BuilderType) this;
+        }
+
+        /**
          * Sets whether the panel ignores mouse input and lets it through to whatever is drawn below it, as described
          * in the {@linkplain Panel class description}. Defaults to {@code false}. Backends that lack the feature may
          * ignore this setting.
@@ -1146,8 +1205,8 @@ public class Panel implements Component {
             Objects.requireNonNull(width, "width");
             Objects.requireNonNull(height, "height");
             return factory.createNew(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                    scrollDirection, grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft,
-                    paddingRight, hoverAction);
+                    scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom,
+                    paddingLeft, paddingRight, hoverAction);
         }
 
         private static void requireNonNegative(int value, String label) {
@@ -1161,8 +1220,9 @@ public class Panel implements Component {
                                 IntBinaryOperator height, Layout layout, Supplier<Background> background,
                                 Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
                                 Supplier<Panel> tooltip, ScrollDirection scrollDirection,
-                                boolean grabsMouseWheel, boolean ignoreMouseInput, int paddingTop,
-                                int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction);
+                                boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
+                                boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft,
+                                int paddingRight, HoverAction hoverAction);
         }
     }
 
@@ -1172,8 +1232,8 @@ public class Panel implements Component {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional: the panel is placed at (0, 0), arranges its content vertically, has no background, no tooltip and
-     * no styles, has no padding, is shown, scrolls vertically, grabs the mouse wheel, takes mouse input and does
-     * nothing when hovered.
+     * no styles, has no padding, is shown, scrolls vertically, grabs the mouse wheel, scrolls with it at the normal
+     * speed, takes mouse input and does nothing when hovered.
      */
     public static class Builder extends BaseBuilder<Panel, Builder> {
         private Builder(Supplier<String> id) {

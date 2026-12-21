@@ -27,12 +27,13 @@ public class Popup extends Panel {
     private Popup(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                   IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
                   List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
-                  ScrollDirection scrollDirection, boolean grabsMouseWheel, boolean ignoreMouseInput,
-                  int paddingTop, int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction,
+                  ScrollDirection scrollDirection, boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
+                  boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft,
+                  int paddingRight, HoverAction hoverAction,
                   Consumer<Boolean> openSetter) {
         super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollDirection,
-                grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight,
-                hoverAction);
+                grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft,
+                paddingRight, hoverAction);
         this.openSetter = openSetter;
     }
 
@@ -136,11 +137,11 @@ public class Popup extends Panel {
         @Override
         public Popup build() {
             return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                            scrollDirection, grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom,
-                            paddingLeft, paddingRight, hoverAction) ->
+                            scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
+                            paddingBottom, paddingLeft, paddingRight, hoverAction) ->
                     new Popup(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                            scrollDirection, grabsMouseWheel, ignoreMouseInput, paddingTop, paddingBottom,
-                            paddingLeft, paddingRight, hoverAction, openSetter));
+                            scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
+                            paddingBottom, paddingLeft, paddingRight, hoverAction, openSetter));
         }
     }
 }

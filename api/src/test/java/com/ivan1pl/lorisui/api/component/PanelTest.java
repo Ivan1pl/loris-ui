@@ -46,6 +46,7 @@ class PanelTest {
                 () -> Assertions.assertEquals(Layout.VERTICAL, panel.getLayout()),
                 () -> Assertions.assertEquals(ScrollDirection.VERTICAL, panel.getScrollDirection()),
                 () -> Assertions.assertTrue(panel.isGrabsMouseWheel()),
+                () -> Assertions.assertEquals(1f, panel.getScrollSpeed(), 1e-6f),
                 () -> Assertions.assertFalse(panel.isIgnoreMouseInput()),
                 () -> Assertions.assertNull(panel.getBackground()),
                 () -> Assertions.assertNull(panel.getTooltip()),
@@ -326,6 +327,49 @@ class PanelTest {
                 () -> Assertions.assertFalse(disabled.isScrollable()),
                 () -> Assertions.assertTrue(enabled.isGrabsMouseWheel()),
                 () -> Assertions.assertTrue(enabled.isScrollable()));
+    }
+
+    @Test
+    void shouldKeepScrollSpeedWhenSetOnAnyPanelType() {
+        List<Executable> checks = new ArrayList<>();
+        for (Panel panel : buildEachType(builder -> builder.scrollSpeed(2.5f))) {
+            checks.add(() -> Assertions.assertEquals(2.5f, panel.getScrollSpeed(), 1e-6f, panel.getId()));
+        }
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    void shouldRejectScrollSpeedWhenNotFiniteOrNotPositive() {
+        List<Executable> checks = new ArrayList<>();
+        for (float scrollSpeed : new float[] {0f, -1f, Float.NaN, Float.POSITIVE_INFINITY}) {
+            checks.add(() -> {
+                IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
+                        () -> Panel.panelBuilder("panel").scrollSpeed(scrollSpeed));
+                Assertions.assertEquals("Scroll speed must be finite and greater than 0: " + scrollSpeed,
+                        exception.getMessage());
+            });
+            Panel supplied = Panel.panelBuilder("panel").size(10, 10).scrollSpeed(() -> scrollSpeed).build();
+            checks.add(() -> Assertions.assertThrows(IllegalArgumentException.class, supplied::getScrollSpeed));
+        }
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    void shouldEvaluateScrollSpeedOnEachCallWhenSupplied() {
+        AtomicReference<Float> scrollSpeed = new AtomicReference<>(0.5f);
+        Panel panel = Panel.panelBuilder("panel").size(10, 10).scrollSpeed(scrollSpeed::get).build();
+
+        float before = panel.getScrollSpeed();
+        scrollSpeed.set(3f);
+        float after = panel.getScrollSpeed();
+
+        Assertions.assertEquals(0.5f, before, 1e-6f);
+        Assertions.assertEquals(3f, after, 1e-6f);
+    }
+
+    @Test
+    void shouldRejectNullScrollSpeedSupplier() {
+        assertNullPointer("scrollSpeed", () -> Panel.panelBuilder("panel").scrollSpeed((Supplier<Float>) null));
     }
 
     @Test
