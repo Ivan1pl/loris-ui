@@ -21,8 +21,9 @@ final class InputKeyboardFocus {
                                      boolean enabled) {
         String label = "##" + component;
         int id = ImGui.getID(label);
-        // Released before the widget, so an input disabled while it is edited takes no keys in this frame
-        if (!enabled && imgui.internal.ImGui.getActiveID() == id) {
+        // Released before the widget, so an input that is disabled or loses its input while it is edited takes no keys
+        // in this frame
+        if (!(enableInput && enabled) && imgui.internal.ImGui.getActiveID() == id) {
             imgui.internal.ImGui.clearActiveID();
         }
         KeyboardFocus keyboardFocus = enableInput ? ImGuiState.keyboardFocus : null;

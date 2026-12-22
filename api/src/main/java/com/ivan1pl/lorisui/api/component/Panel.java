@@ -81,6 +81,29 @@ import java.util.function.Supplier;
  * {@link ModalPopup} that ignores mouse input still blocks the input to everything behind it, and a click that
  * passes through a {@link Popup} counts as a click outside it, so the popup closes.
  *
+ * <p>A panel has an opacity from 0.0 (invisible) to 1.0 (opaque, the default), set with the builder's
+ * {@code opacity(...)}, that fades the panel and everything inside it. The opacities of nested panels multiply. Parts
+ * that overlap are faded one by one, so a background shows through what is drawn on it. Popups, combo box lists and
+ * tooltips fade too, a tooltip with its own opacity multiplied by that of the panel that shows it, but the dark layer
+ * behind a {@link ModalPopup} does not. A panel with any opacity above 0 takes input as an opaque one does. Backends
+ * that lack the feature may ignore this setting.
+ *
+ * <p>While the opacity of a panel, multiplied by that of the panels around it, is 0, the panel and everything inside
+ * it are invisible and take no mouse or keyboard input:
+ * <ul>
+ *     <li>Nothing in the panel is hovered, clicked or scrolled with the mouse, the hover of the panel ends, and its
+ *     tooltip is not shown.</li>
+ *     <li>A component in the panel that has the keyboard focus loses it and does not get it back by itself when the
+ *     panel reappears. The editing of an input ends, and an open combo box list closes. A scroll bar that is being
+ *     dragged is let go.</li>
+ *     <li>A focus request made for a component in the panel can be dropped, as for a component that is not drawn, as
+ *     described for {@link Focusable}. Start a fade above 0 when an input in the panel is to get the focus.</li>
+ *     <li>The panel keeps its place in the layout, and its size, scroll positions and requested scroll positions work
+ *     as when it is visible.</li>
+ *     <li>An open popup stays open. A modal popup still blocks the input to everything behind it, and a click where an
+ *     invisible {@link Popup} is counts as a click outside it, so the popup closes.</li>
+ * </ul>
+ *
  * <p>Every panel has an ID. Panel IDs are stable keys that must be unique among siblings, that is among the panels
  * of the same parent or among the top-level panels of a screen. Backends use the ID to recognize the same panel
  * from one frame to the next, so it should not change while the panel is shown.
@@ -95,6 +118,7 @@ public class Panel implements Component {
     private final IntBinaryOperator height;
     private final Layout layout;
     private final Supplier<Background> background;
+    private final Supplier<Float> opacity;
     private final Supplier<Boolean> open;
     private final List<IntBiFunction<Component>> content;
     private final List<Style> styles;
@@ -112,8 +136,8 @@ public class Panel implements Component {
     private final ScrollState horizontalScrollState = new ScrollState();
 
     Panel(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
-          IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
-          List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
+          IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Float> opacity,
+          Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
           ScrollDirection scrollDirection, boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
           boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft, int paddingRight,
           HoverAction hoverAction) {
@@ -124,6 +148,7 @@ public class Panel implements Component {
         this.height = height;
         this.layout = layout;
         this.background = background;
+        this.opacity = opacity;
         this.open = open;
         this.content = Collections.unmodifiableList(content);
         this.styles = Collections.unmodifiableList(styles);
@@ -209,6 +234,19 @@ public class Panel implements Component {
      */
     public Background getBackground() {
         return background.get();
+    }
+
+    /**
+     * Returns the panel's own opacity, evaluated on each call, as described in the
+     * {@linkplain Panel class description}. It is not multiplied by the opacity of the panels around this one.
+     *
+     * @return the opacity, from 0.0 (invisible) to 1.0 (opaque)
+     * @throws IllegalArgumentException if the supplied opacity is NaN or not in the range 0.0 to 1.0
+     */
+    public float getOpacity() {
+        float opacity = this.opacity.get();
+        checkOpacity(opacity);
+        return opacity;
     }
 
     /**
@@ -637,6 +675,12 @@ public class Panel implements Component {
         }
     }
 
+    private static void checkOpacity(float opacity) {
+        if (!(opacity >= 0f && opacity <= 1f)) {
+            throw new IllegalArgumentException("Opacity " + opacity + " is not in the range 0.0 to 1.0");
+        }
+    }
+
     static Supplier<Background> colorBackground(Supplier<Color> color) {
         return () -> {
             Color value = color.get();
@@ -696,6 +740,7 @@ public class Panel implements Component {
         private IntBinaryOperator height;
         private Layout layout = Layout.VERTICAL;
         private Supplier<Background> background = () -> null;
+        private Supplier<Float> opacity = () -> 1f;
         private Supplier<Boolean> open = () -> true;
         private final List<IntBiFunction<Component>> content = new ArrayList<>();
         private final List<Style> styles = new ArrayList<>();
@@ -870,6 +915,35 @@ public class Panel implements Component {
         @SuppressWarnings("unchecked")
         public BuilderType background(Supplier<Background> background) {
             this.background = Objects.requireNonNull(background, "background");
+            return (BuilderType) this;
+        }
+
+        /**
+         * Sets a fixed opacity of the panel, as described in the {@linkplain Panel class description}. Defaults to
+         * 1.0, fully opaque. Backends that lack the feature may ignore this setting.
+         *
+         * @param opacity the opacity, from 0.0 (invisible) to 1.0 (opaque)
+         * @return this builder
+         * @throws IllegalArgumentException if {@code opacity} is NaN or not in the range 0.0 to 1.0
+         */
+        public BuilderType opacity(float opacity) {
+            checkOpacity(opacity);
+            return opacity(() -> opacity);
+        }
+
+        /**
+         * Sets a dynamic opacity of the panel, as described in the {@linkplain Panel class description}, evaluated
+         * each time the panel is drawn and on each call to {@link Panel#getOpacity()}.
+         *
+         * @param opacity supplies the opacity, from 0.0 (invisible) to 1.0 (opaque); must not be null and must not
+         *                return {@code null}, NaN or a value outside that range
+         * @return this builder
+         * @throws NullPointerException if {@code opacity} is {@code null}
+         * @see #opacity(float)
+         */
+        @SuppressWarnings("unchecked")
+        public BuilderType opacity(Supplier<Float> opacity) {
+            this.opacity = Objects.requireNonNull(opacity, "opacity");
             return (BuilderType) this;
         }
 
@@ -1204,9 +1278,9 @@ public class Panel implements Component {
         PanelType doBuild(PanelFactory<PanelType> factory) {
             Objects.requireNonNull(width, "width");
             Objects.requireNonNull(height, "height");
-            return factory.createNew(id, x, y, width, height, layout, background, open, content, styles, tooltip,
-                    scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom,
-                    paddingLeft, paddingRight, hoverAction);
+            return factory.createNew(id, x, y, width, height, layout, background, opacity, open, content, styles,
+                    tooltip, scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
+                    paddingBottom, paddingLeft, paddingRight, hoverAction);
         }
 
         private static void requireNonNegative(int value, String label) {
@@ -1218,7 +1292,8 @@ public class Panel implements Component {
         interface PanelFactory<PanelType extends Panel> {
             PanelType createNew(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                                 IntBinaryOperator height, Layout layout, Supplier<Background> background,
-                                Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
+                                Supplier<Float> opacity, Supplier<Boolean> open,
+                                List<IntBiFunction<Component>> content, List<Style> styles,
                                 Supplier<Panel> tooltip, ScrollDirection scrollDirection,
                                 boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
                                 boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft,
@@ -1232,8 +1307,8 @@ public class Panel implements Component {
      *
      * <p>{@link #size(int, int) size(...)} is required and is checked by {@link #build()}. All other properties are
      * optional: the panel is placed at (0, 0), arranges its content vertically, has no background, no tooltip and
-     * no styles, has no padding, is shown, scrolls vertically, grabs the mouse wheel, scrolls with it at the normal
-     * speed, takes mouse input and does nothing when hovered.
+     * no styles, is fully opaque, has no padding, is shown, scrolls vertically, grabs the mouse wheel, scrolls with it
+     * at the normal speed, takes mouse input and does nothing when hovered.
      */
     public static class Builder extends BaseBuilder<Panel, Builder> {
         private Builder(Supplier<String> id) {

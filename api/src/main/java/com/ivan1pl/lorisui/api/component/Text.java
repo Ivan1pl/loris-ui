@@ -16,6 +16,19 @@ import java.util.function.Supplier;
  * {@code appendLocalized} methods. Pieces backed by a {@link Supplier} or {@link Function} are evaluated each time the
  * text is drawn, so the displayed text follows changes in the application state. Create instances with
  * {@link #builder()}.
+ * <p>
+ * A text can have an outline, set with {@link Builder#outlineColor(Color)} and
+ * {@link Builder#outlineThickness(float)}, and a shadow, set with {@link Builder#shadowColor(Color)} and
+ * {@link Builder#shadowOffset(float, float)}. The shadow is a sharp-edged copy of the text behind the outline, and with
+ * an outline it has the outlined shape. Both effects are drawn behind the letters and the underline and cover the
+ * underline too. They do not change the size, wrapping or position of the text. They are not cut off at the edge of the
+ * text itself, only at the edge of the content area of the panel that contains it, and components drawn later can cover
+ * them.
+ * <p>
+ * Thickness and offsets are in logical pixels. Backends may round them to whole pixels, and on a very long text may
+ * draw a thinner outline than requested, or leave out the outline or the shadow. The work to draw an outline grows with
+ * the square of its thickness, so a thickness of a few pixels is meant. Backends that lack these effects may ignore
+ * them.
  */
 public class Text implements Component {
     private final Function<BundleKeyResolver, String> text;
@@ -25,9 +38,16 @@ public class Text implements Component {
     private final Font font;
     private final Supplier<Color> color;
     private final Supplier<Boolean> underline;
+    private final Supplier<Color> outlineColor;
+    private final Supplier<Float> outlineThickness;
+    private final Supplier<Color> shadowColor;
+    private final Supplier<Float> shadowOffsetX;
+    private final Supplier<Float> shadowOffsetY;
 
     private Text(Function<BundleKeyResolver, String> text, IntUnaryOperator width, Align align, WrapMode wrapMode,
-                 Font font, Supplier<Color> color, Supplier<Boolean> underline) {
+                 Font font, Supplier<Color> color, Supplier<Boolean> underline, Supplier<Color> outlineColor,
+                 Supplier<Float> outlineThickness, Supplier<Color> shadowColor, Supplier<Float> shadowOffsetX,
+                 Supplier<Float> shadowOffsetY) {
         this.text = text;
         this.width = width;
         this.align = align;
@@ -35,6 +55,11 @@ public class Text implements Component {
         this.font = font;
         this.color = color;
         this.underline = underline;
+        this.outlineColor = outlineColor;
+        this.outlineThickness = outlineThickness;
+        this.shadowColor = shadowColor;
+        this.shadowOffsetX = shadowOffsetX;
+        this.shadowOffsetY = shadowOffsetY;
     }
 
     /**
@@ -106,6 +131,74 @@ public class Text implements Component {
     }
 
     /**
+     * Returns the outline color, evaluated on each call.
+     *
+     * @return the outline color, or {@code null} when the text has no outline
+     */
+    public Color getOutlineColor() {
+        return outlineColor.get();
+    }
+
+    /**
+     * Returns the outline thickness, evaluated on each call, also when the text has no outline.
+     *
+     * @return the thickness, in logical pixels; always finite and greater than 0
+     * @throws IllegalArgumentException if the supplied thickness is not finite or not greater than 0
+     */
+    public float getOutlineThickness() {
+        float thickness = outlineThickness.get();
+        requireOutlineThickness(thickness);
+        return thickness;
+    }
+
+    /**
+     * Returns the shadow color, evaluated on each call.
+     *
+     * @return the shadow color, or {@code null} when the text has no shadow
+     */
+    public Color getShadowColor() {
+        return shadowColor.get();
+    }
+
+    /**
+     * Returns the horizontal offset of the shadow from the text, evaluated on each call, also when the text has no
+     * shadow.
+     *
+     * @return the offset, in logical pixels, positive to the right; always finite
+     * @throws IllegalArgumentException if the supplied offset is not finite
+     */
+    public float getShadowOffsetX() {
+        float x = shadowOffsetX.get();
+        requireShadowOffset(x, "Horizontal");
+        return x;
+    }
+
+    /**
+     * Returns the vertical offset of the shadow from the text, evaluated on each call, also when the text has no
+     * shadow.
+     *
+     * @return the offset, in logical pixels, positive downwards; always finite
+     * @throws IllegalArgumentException if the supplied offset is not finite
+     */
+    public float getShadowOffsetY() {
+        float y = shadowOffsetY.get();
+        requireShadowOffset(y, "Vertical");
+        return y;
+    }
+
+    private static void requireOutlineThickness(float thickness) {
+        if (!Float.isFinite(thickness) || thickness <= 0) {
+            throw new IllegalArgumentException("Outline thickness must be finite and greater than 0: " + thickness);
+        }
+    }
+
+    private static void requireShadowOffset(float offset, String axis) {
+        if (!Float.isFinite(offset)) {
+            throw new IllegalArgumentException(axis + " shadow offset must be finite: " + offset);
+        }
+    }
+
+    /**
      * Creates a builder for a text component.
      *
      * @return a new builder
@@ -154,8 +247,9 @@ public class Text implements Component {
      * The width is required: set it with one of the {@code width} methods before calling {@link #build()}. The text
      * is optional; a text component with no text draws an empty string. The {@code text} and {@code localizedText}
      * methods replace the text set so far, and the {@code append} and {@code appendLocalized} methods add a piece to
-     * its end. Unless set, the text is aligned to the left, not wrapped, not underlined and drawn with the toolkit's
-     * default font and color.
+     * its end. Unless set, the text is aligned to the left, not wrapped, not underlined, drawn with the toolkit's
+     * default font and color, and has no outline and no shadow. The outline thickness defaults to 1 and the shadow
+     * offset to 1 to the right and 1 down.
      */
     public static class Builder {
         // null means "nothing set yet", so append* starts a new composition instead of extending one
@@ -166,6 +260,11 @@ public class Text implements Component {
         private Font font;
         private Supplier<Color> color = () -> null;
         private Supplier<Boolean> underline = () -> false;
+        private Supplier<Color> outlineColor = () -> null;
+        private Supplier<Float> outlineThickness = () -> 1f;
+        private Supplier<Color> shadowColor = () -> null;
+        private Supplier<Float> shadowOffsetX = () -> 1f;
+        private Supplier<Float> shadowOffsetY = () -> 1f;
 
         private Builder() {}
 
@@ -413,13 +512,128 @@ public class Text implements Component {
         }
 
         /**
+         * Sets a constant outline color, which gives the text an outline as described in the
+         * {@linkplain Text class description}. By default a text has no outline.
+         * <p>
+         * An outline is made of overlapping copies of the text, which add up: a translucent outline, and the shadow of
+         * an outlined text, look more opaque than their color says, an outlined text fades later than what surrounds
+         * it, and the outline shows through translucent letters. Opaque effect colors are recommended.
+         *
+         * @param outlineColor the outline color, or {@code null} for no outline
+         * @return this builder
+         */
+        public Builder outlineColor(Color outlineColor) {
+            return outlineColor(() -> outlineColor);
+        }
+
+        /**
+         * Sets a dynamic outline color, as described for {@link #outlineColor(Color)}, evaluated each time the text is
+         * drawn. A {@code null} result draws no outline.
+         *
+         * @param outlineColor supplies the outline color; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code outlineColor} is {@code null}
+         */
+        public Builder outlineColor(Supplier<Color> outlineColor) {
+            this.outlineColor = Objects.requireNonNull(outlineColor, "outlineColor");
+            return this;
+        }
+
+        /**
+         * Sets a constant outline thickness, which has no effect without an outline color. Defaults to 1.
+         *
+         * @param outlineThickness the thickness, in logical pixels; must be finite and greater than 0
+         * @return this builder
+         * @throws IllegalArgumentException if {@code outlineThickness} is not finite or not greater than 0
+         */
+        public Builder outlineThickness(float outlineThickness) {
+            requireOutlineThickness(outlineThickness);
+            return outlineThickness(() -> outlineThickness);
+        }
+
+        /**
+         * Sets a dynamic outline thickness, evaluated each time the text is drawn.
+         *
+         * @param outlineThickness supplies the thickness, in logical pixels; must not be null and must not return
+         *                         {@code null} or a value that is not finite or not greater than 0
+         * @return this builder
+         * @throws NullPointerException if {@code outlineThickness} is {@code null}
+         * @see #outlineThickness(float)
+         */
+        public Builder outlineThickness(Supplier<Float> outlineThickness) {
+            this.outlineThickness = Objects.requireNonNull(outlineThickness, "outlineThickness");
+            return this;
+        }
+
+        /**
+         * Sets a constant shadow color, which gives the text a shadow as described in the
+         * {@linkplain Text class description}. By default a text has no shadow. A translucent shadow of an outlined
+         * text looks more opaque than its color says, as described for {@link #outlineColor(Color)}.
+         *
+         * @param shadowColor the shadow color, or {@code null} for no shadow
+         * @return this builder
+         */
+        public Builder shadowColor(Color shadowColor) {
+            return shadowColor(() -> shadowColor);
+        }
+
+        /**
+         * Sets a dynamic shadow color, as described for {@link #shadowColor(Color)}, evaluated each time the text is
+         * drawn. A {@code null} result draws no shadow.
+         *
+         * @param shadowColor supplies the shadow color; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code shadowColor} is {@code null}
+         */
+        public Builder shadowColor(Supplier<Color> shadowColor) {
+            this.shadowColor = Objects.requireNonNull(shadowColor, "shadowColor");
+            return this;
+        }
+
+        /**
+         * Sets a constant offset of the shadow from the text, which has no effect without a shadow color. Positive
+         * values move the shadow right and down, negative values left and up. Defaults to 1, 1. Both values are
+         * checked before either is stored.
+         *
+         * @param x the horizontal offset, in logical pixels; must be finite
+         * @param y the vertical offset, in logical pixels; must be finite
+         * @return this builder
+         * @throws IllegalArgumentException if {@code x} or {@code y} is not finite; {@code x} is checked first
+         */
+        public Builder shadowOffset(float x, float y) {
+            requireShadowOffset(x, "Horizontal");
+            requireShadowOffset(y, "Vertical");
+            return shadowOffset(() -> x, () -> y);
+        }
+
+        /**
+         * Sets a dynamic offset of the shadow from the text, as described for {@link #shadowOffset(float, float)},
+         * from suppliers evaluated each time the text is drawn.
+         *
+         * @param x supplies the horizontal offset, in logical pixels; must not be null and must not return
+         *          {@code null} or a value that is not finite
+         * @param y supplies the vertical offset, in logical pixels; must not be null and must not return {@code null}
+         *          or a value that is not finite
+         * @return this builder
+         * @throws NullPointerException if {@code x} or {@code y} is {@code null}; {@code x} is checked first
+         */
+        public Builder shadowOffset(Supplier<Float> x, Supplier<Float> y) {
+            Objects.requireNonNull(x, "x");
+            Objects.requireNonNull(y, "y");
+            this.shadowOffsetX = x;
+            this.shadowOffsetY = y;
+            return this;
+        }
+
+        /**
          * Builds the text component.
          *
          * @return a new {@link Text}
          * @throws NullPointerException if {@code width} was never set
          */
         public Text build() {
-            return new Text(text, Objects.requireNonNull(width, "width"), align, wrapMode, font, color, underline);
+            return new Text(text, Objects.requireNonNull(width, "width"), align, wrapMode, font, color, underline,
+                    outlineColor, outlineThickness, shadowColor, shadowOffsetX, shadowOffsetY);
         }
     }
 }

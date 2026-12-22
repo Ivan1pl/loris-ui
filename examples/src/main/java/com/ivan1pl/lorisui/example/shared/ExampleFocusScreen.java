@@ -15,6 +15,9 @@ import java.util.stream.Stream;
 
 public class ExampleFocusScreen extends LorisScreen {
     private static final long DELAY_NANOS = TimeUnit.SECONDS.toNanos(3);
+    private static final long FADE_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
+    // Above 0, so the modal input can get the requested focus in the first frame of the fade
+    private static final float FADE_START_OPACITY = 0.05f;
     private static final TextInputStyle DISABLED_TEXT_INPUT_STYLE = TextInputStyle.builder()
             .backgroundColor(new Color(0.3f, 0.3f, 0.3f, 1f))
             .textColor(new Color(0.6f, 0.6f, 0.6f, 1f))
@@ -51,6 +54,7 @@ public class ExampleFocusScreen extends LorisScreen {
     private String lastEdited = "";
     private String lastSubmitted = "";
     private boolean modalOpen;
+    private long modalOpenTime;
     private boolean widgetsEnabled;
     private boolean togglePending;
     private long toggleDeadline;
@@ -128,8 +132,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .build();
         this.tab1Button = createTextButton("focus_tab1_button", 140, "global.button1", () -> {}, font);
         this.tab2Button = createTextButton("focus_tab2_button", 140, "global.button2", () -> {}, font);
-        this.openModalButton = createTextButton("open_modal", 140, "global.openModal", () -> modalOpen = true,
-                font);
+        this.openModalButton = createTextButton("open_modal", 140, "global.openModal", this::openModal, font);
         this.toggleButton = createTextButton("toggle_delayed", 140, "global.toggleDelayed", this::scheduleToggle,
                 font);
         this.backButton = createTextButton("back", 90, "global.back", backAction, font);
@@ -294,6 +297,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 .padding(15)
                 .backgroundImage("/textures/textures.png", ExampleScreen.IMAGE_MODE_PANEL_BG)
                 .open(() -> modalOpen)
+                .opacity(this::modalOpacity)
                 .addContent(Text.builder()
                         .width(270)
                         .font(font)
@@ -331,9 +335,19 @@ public class ExampleFocusScreen extends LorisScreen {
         numberRequestDeadline = System.nanoTime() + DELAY_NANOS;
     }
 
-    private void focusModal() {
+    private void openModal() {
         modalOpen = true;
+        modalOpenTime = System.nanoTime();
+    }
+
+    private void focusModal() {
+        openModal();
         modalInput.setRequestsFocus(true);
+    }
+
+    private float modalOpacity() {
+        float progress = (float) (System.nanoTime() - modalOpenTime) / FADE_NANOS;
+        return Math.clamp(progress, FADE_START_OPACITY, 1f);
     }
 
     // The renderers evaluate this supplier every frame, so the delayed toggle needs no thread or timer. A test-bed

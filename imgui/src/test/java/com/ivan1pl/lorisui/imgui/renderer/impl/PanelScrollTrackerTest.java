@@ -464,6 +464,69 @@ class PanelScrollTrackerTest {
         Assertions.assertEquals(0.5f, requested(axis, panel), DELTA);
     }
 
+    @ParameterizedTest
+    @EnumSource(PanelScrollTracker.Axis.class)
+    void shouldHoldOffsetOfFrameBeforeOnlyUntilDrawnAgain(PanelScrollTracker.Axis axis) {
+        PanelScrollTracker tracker = new PanelScrollTracker(axis);
+        Panel panel = panel("a");
+
+        float neverDrawn = tracker.heldTarget(ID_A, 1);
+        draw(tracker, panel, ID_A, 1, 40f, 100f);
+        tracker.scrollTarget(panel, ID_A, 2);
+        float held = tracker.heldTarget(ID_A, 2);
+        tracker.update(panel, ID_A, 2, 30f, 30f);
+        float drawnInSameFrame = tracker.heldTarget(ID_A, 2);
+        float afterClamp = tracker.heldTarget(ID_A, 3);
+        float afterSkip = tracker.heldTarget(ID_A, 4);
+
+        Assertions.assertEquals(NO_TARGET, neverDrawn, DELTA);
+        Assertions.assertEquals(40f, held, DELTA);
+        Assertions.assertEquals(NO_TARGET, drawnInSameFrame, DELTA);
+        Assertions.assertEquals(30f, afterClamp, DELTA);
+        Assertions.assertEquals(NO_TARGET, afterSkip, DELTA);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PanelScrollTracker.Axis.class)
+    void shouldKeepRequestPendingWhileOffsetIsHeld(PanelScrollTracker.Axis axis) {
+        PanelScrollTracker tracker = new PanelScrollTracker(axis);
+        Panel panel = panel("a");
+        draw(tracker, panel, ID_A, 1, 40f, 100f);
+        request(axis, panel, 1f);
+
+        float notYetKnown = tracker.scrollTarget(panel, ID_A, 2);
+        float held = tracker.heldTarget(ID_A, 2);
+        tracker.update(panel, ID_A, 2, held, 100f);
+        boolean pendingWhileHeld = pending(axis, panel);
+        float requested = draw(tracker, panel, ID_A, 3, 100f, 100f);
+
+        Assertions.assertEquals(NO_TARGET, notYetKnown, DELTA);
+        Assertions.assertEquals(40f, held, DELTA);
+        Assertions.assertTrue(pendingWhileHeld);
+        Assertions.assertEquals(100f, requested, DELTA);
+        Assertions.assertFalse(pending(axis, panel));
+    }
+
+    @ParameterizedTest
+    @EnumSource(PanelScrollTracker.Axis.class)
+    void shouldHoldOffsetsOfWindowsUpdatedWithoutPanel(PanelScrollTracker.Axis axis) {
+        PanelScrollTracker tracker = new PanelScrollTracker(axis);
+        tracker.update(ID_A, 1, 40f, 100f);
+        tracker.update(ID_B, 1, 70f, 100f);
+
+        float first = tracker.heldTarget(ID_A, 2);
+        float second = tracker.heldTarget(ID_B, 2);
+        tracker.update(ID_A, 2, 40f, 100f);
+        tracker.update(ID_A, 3, 50f, 100f);
+        float stillDrawn = tracker.heldTarget(ID_A, 4);
+        float noLongerDrawn = tracker.heldTarget(ID_B, 4);
+
+        Assertions.assertEquals(40f, first, DELTA);
+        Assertions.assertEquals(70f, second, DELTA);
+        Assertions.assertEquals(50f, stillDrawn, DELTA);
+        Assertions.assertEquals(NO_TARGET, noLongerDrawn, DELTA);
+    }
+
     @Test
     void shouldLeaveOtherDirectionUntouchedWhenBothRequested() {
         PanelScrollTracker vertical = new PanelScrollTracker(PanelScrollTracker.Axis.VERTICAL);

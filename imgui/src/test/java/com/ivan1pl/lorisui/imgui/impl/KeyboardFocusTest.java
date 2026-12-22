@@ -350,6 +350,28 @@ class KeyboardFocusTest {
     }
 
     @Test
+    void shouldNotReachElementsBehindPopupThatHoldsNoElement() {
+        KeyboardFocus focus = new KeyboardFocus();
+        frame(focus, ID_A, ID_B);
+        focus.queueMove(1);
+        frame(focus, ID_A, ID_B);
+
+        frame(focus, POPUP, END_SCOPE, ID_A, ID_B);
+        int[] activation = inputFrame(focus, Input.ACTIVATE, POPUP, END_SCOPE, ID_A, ID_B);
+        focus.queueMove(1);
+        int[] tab = frame(focus, POPUP, END_SCOPE, ID_A, ID_B);
+        requestFocus(ID_B);
+        int[] request = frame(focus, POPUP, END_SCOPE, ID_A, ID_B);
+
+        Assertions.assertArrayEquals(new int[] {0, 0}, activation);
+        Assertions.assertArrayEquals(new int[] {0, 0}, tab);
+        Assertions.assertArrayEquals(new int[] {0, 0}, request);
+        Assertions.assertFalse(focus.wantsCapture());
+        Assertions.assertFalse(focusable(ID_A).isFocused());
+        Assertions.assertFalse(focusable(ID_B).isFocused());
+    }
+
+    @Test
     void shouldKeepOwnerAnchorWhenComboIsOpenedWithMouse() {
         KeyboardFocus focus = new KeyboardFocus();
         closedComboFrame(focus);

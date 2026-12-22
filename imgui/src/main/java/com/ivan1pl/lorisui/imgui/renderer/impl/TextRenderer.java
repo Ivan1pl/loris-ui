@@ -13,13 +13,16 @@ import imgui.ImVec2;
 import imgui.flag.ImGuiCol;
 import imgui.flag.ImGuiWindowFlags;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class TextRenderer extends Renderer<Text> {
+    // Without NoScrollWithMouse a text wider than its window takes the sideways wheel instead of the panel around it
     private static final int FLAGS_CHILD =
             ImGuiWindowFlags.NoMove |
             ImGuiWindowFlags.NoTitleBar |
             ImGuiWindowFlags.NoResize |
+            ImGuiWindowFlags.NoScrollWithMouse |
             ImGuiWindowFlags.NoBackground;
     private static final float MIN_CHILD_WIDTH = 4f;
     // The underline's thickness and the gap between it and the bottom of its line of text, as parts of the font size.
@@ -46,36 +49,106 @@ public class TextRenderer extends Renderer<Text> {
                           boolean ignoreMouseInput) {
         int flags = FLAGS_CHILD | WindowInputFlags.of(enableInput, ignoreMouseInput);
         int width = component.getWidth(w);
-        List<String> blocks = fitText(component.getText(bundleKeyResolver), component.getWrapMode(), width);
         // The text is drawn below a vertical frame padding, like text aligned to a framed widget, and the same
         // padding follows it.
         float padding = ImGui.getStyle().getFramePaddingY();
+        float y = padding;
         float height = 2f * padding;
-        for (String block : blocks) {
-            height += measure(block).y;
+        List<String> texts = fitText(component.getText(bundleKeyResolver), component.getWrapMode(), width);
+        List<Block> blocks = new ArrayList<>();
+        for (String text : texts) {
+            ImVec2 size = measure(text);
+            blocks.add(new Block(text, alignOffset(component.getAlign(), width, size.x), y));
+            y += size.y;
+            height += size.y;
         }
-        ImGui.beginChild(component + "_text", width, height, false, flags);
+        boolean underline = component.isUnderline();
+        // Rejects invalid supplied values, so it is called before the window begins
+        Effects effects = readEffects(component);
+        // The effects may leave the text's own window, but not the visible part of the window it is drawn in
+        TextEffects.Area allowedArea = clipArea(ImGui.getWindowDrawList());
+        boolean visible = ImGui.beginChild(component + "_text", width, height, false, flags);
+        if (visible) {
+            drawEffects(effects, blocks, TextEffects.glyphCount(texts), underline, allowedArea);
+        }
         Color color = component.getColor();
         if (color != null) {
             ImGuiColors.pushStyleColor(ImGuiCol.Text, color);
         }
-        boolean underline = component.isUnderline();
-        float y = padding;
-        for (String block : blocks) {
-            ImVec2 size = measure(block);
-            // Read here, because underlining measures the lines of the block into the same vector.
-            float blockHeight = size.y;
-            ImGui.setCursorPos(alignOffset(component.getAlign(), width, size.x), y);
-            ImGui.textUnformatted(block);
+        for (Block block : blocks) {
+            ImGui.setCursorPos(block.x(), block.y());
+            ImGui.textUnformatted(block.text());
             if (underline) {
-                underlineLastBlock(block);
+                underline(block.text(), truncate(ImGui.getItemRectMinX()), truncate(ImGui.getItemRectMinY()),
+                        ImGui.getColorU32(ImGuiCol.Text));
             }
-            y += blockHeight;
         }
         if (color != null) {
             ImGui.popStyleColor();
         }
         ImGui.endChild();
+    }
+
+    private static Effects readEffects(Text component) {
+        return new Effects(component.getOutlineColor(), component.getOutlineThickness(), component.getShadowColor(),
+                Math.round(component.getShadowOffsetX()), Math.round(component.getShadowOffsetY()));
+    }
+
+    // Draws all of the shadow before the outline, and both before any letters, so the effects of one line never cover
+    // the letters of another.
+    private void drawEffects(Effects effects, List<Block> blocks, long glyphCount, boolean underline,
+                             TextEffects.Area allowedArea) {
+        boolean shadow = effects.shadowColor() != null;
+        int thickness = effects.outlineColor() == null ? 0
+                : TextEffects.outlineThickness(effects.outlineThickness(), glyphCount, shadow);
+        if (shadow && (thickness > 0 || TextEffects.fitsShadow(glyphCount))) {
+            int shiftX = effects.shadowOffsetX();
+            int shiftY = effects.shadowOffsetY();
+            drawEffect(blocks, underline, TextEffects.shadowOffsets(thickness), shiftX, shiftY, effects.shadowColor(),
+                    TextEffects.clipArea(windowArea(), thickness, shiftX, shiftY, allowedArea));
+        }
+        if (thickness > 0) {
+            drawEffect(blocks, underline, TextEffects.outlineOffsets(thickness), 0, 0, effects.outlineColor(),
+                    TextEffects.clipArea(windowArea(), thickness, 0, 0, allowedArea));
+        }
+    }
+
+    // Draws a copy of the text at every offset, moved by the shift, with the draw list only, so the copies take no
+    // room in the layout. The clip area is null when nothing of the effect is visible.
+    private void drawEffect(List<Block> blocks, boolean underline, List<TextEffects.Offset> offsets, int shiftX,
+                            int shiftY, Color color, TextEffects.Area clipArea) {
+        if (clipArea == null) {
+            return;
+        }
+        int packedColor = ImGui.getColorU32(ImGuiColors.toLinear(color.getR()), ImGuiColors.toLinear(color.getG()),
+                ImGuiColors.toLinear(color.getB()), color.getA());
+        float windowX = ImGui.getWindowPosX();
+        float windowY = ImGui.getWindowPosY();
+        ImDrawList drawList = ImGui.getWindowDrawList();
+        drawList.pushClipRect(clipArea.minX(), clipArea.minY(), clipArea.maxX(), clipArea.maxY(), false);
+        for (Block block : blocks) {
+            // Dear ImGui truncates the position of the letters too
+            float x = truncate(windowX + block.x()) + shiftX;
+            float y = truncate(windowY + block.y()) + shiftY;
+            for (TextEffects.Offset offset : offsets) {
+                drawList.addText(x + offset.x(), y + offset.y(), packedColor, block.text());
+                if (underline) {
+                    underline(block.text(), x + offset.x(), y + offset.y(), packedColor);
+                }
+            }
+        }
+        drawList.popClipRect();
+    }
+
+    private static TextEffects.Area clipArea(ImDrawList drawList) {
+        return new TextEffects.Area(drawList.getClipRectMinX(), drawList.getClipRectMinY(),
+                drawList.getClipRectMaxX(), drawList.getClipRectMaxY());
+    }
+
+    private static TextEffects.Area windowArea() {
+        float x = ImGui.getWindowPosX();
+        float y = ImGui.getWindowPosY();
+        return new TextEffects.Area(x, y, x + ImGui.getWindowWidth(), y + ImGui.getWindowHeight());
     }
 
     // The blocks of text to draw below each other, each aligned on its own: the whole text when it is not wrapped,
@@ -104,14 +177,12 @@ public class TextRenderer extends Renderer<Text> {
         };
     }
 
-    // Underlines every line of the block that was drawn last, in the current text color. Dear ImGui draws the lines of
-    // a block one font size apart, left-aligned, from the block's position truncated to whole pixels.
-    private void underlineLastBlock(String block) {
+    // Underlines every line of a block drawn at the given position, in whole pixels. Dear ImGui draws the lines of a
+    // block one font size apart, left-aligned.
+    private void underline(String block, float left, float blockTop, int color) {
         float lineHeight = ImGui.getTextLineHeight();
         float thickness = Math.max(1f, Math.round(lineHeight * UNDERLINE_THICKNESS));
-        float left = truncate(ImGui.getItemRectMinX());
-        float top = truncate(ImGui.getItemRectMinY()) + lineHeight - Math.round(lineHeight * UNDERLINE_GAP) - thickness;
-        int color = ImGui.getColorU32(ImGuiCol.Text);
+        float top = blockTop + lineHeight - Math.round(lineHeight * UNDERLINE_GAP) - thickness;
         ImDrawList drawList = ImGui.getWindowDrawList();
         for (String line : block.split("\n", -1)) {
             float lineWidth = measure(line).x;
@@ -130,4 +201,11 @@ public class TextRenderer extends Renderer<Text> {
         ImGui.calcTextSize(textSize, text, false, Float.POSITIVE_INFINITY);
         return textSize;
     }
+
+    // Text to draw in one piece, at a position in the text's window.
+    private record Block(String text, float x, float y) {}
+
+    // The effect properties of a text, read once per draw. A null color means that there is no such effect.
+    private record Effects(Color outlineColor, float outlineThickness, Color shadowColor, int shadowOffsetX,
+                           int shadowOffsetY) {}
 }

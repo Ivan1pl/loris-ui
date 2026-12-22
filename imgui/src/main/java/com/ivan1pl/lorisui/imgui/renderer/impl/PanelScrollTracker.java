@@ -5,7 +5,8 @@ import com.ivan1pl.lorisui.api.component.Panel;
 import java.util.HashMap;
 import java.util.Map;
 
-// Tracks the scroll position of panels in one direction; a panel renderer keeps one tracker per direction
+// Tracks the scroll position of panels in one direction; a renderer keeps one tracker per direction. The window of a
+// tabbed panel, which has no scroll requests and reports no position, uses only the methods without a panel
 final class PanelScrollTracker {
     // Dear ImGui rounds an applied scroll offset to whole pixels (0.5 px), plus 0.01 px for float error
     private static final float TOLERANCE = 0.51f;
@@ -62,6 +63,13 @@ final class PanelScrollTracker {
         return wheelTarget;
     }
 
+    // Called before the Begin of a window without input, with the offset the window had in the frame before, at which
+    // it is to stay; a negative result means it was not drawn in that frame, or was already drawn in this one
+    float heldTarget(int id, int frame) {
+        Entry entry = entries.get(id);
+        return entry != null && entry.frame == frame - 1 ? entry.offset : NO_TARGET;
+    }
+
     // Whether the content overflowed in this direction at the last draw of the ID
     boolean scrolls(int id) {
         Entry entry = entries.get(id);
@@ -77,10 +85,20 @@ final class PanelScrollTracker {
         axis.report(panel, range > 0 ? Math.clamp(offset / range, 0f, 1f) : 0f);
 
         boolean judgedHere = judged && judgedId == id;
-        Entry entry = entries.get(id);
-        if (judgedHere && (isReached(entry, frame, offset, range) || isUserDrag(offset, range))) {
+        if (judgedHere && (isReached(entries.get(id), frame, offset, range) || isUserDrag(offset, range))) {
             clearJudgedRequest(panel);
         }
+        record(id, frame, offset, range, judgedHere);
+    }
+
+    // The update of a window that is not a panel's
+    void update(int id, int frame, float offset, float range) {
+        advanceTo(frame);
+        record(id, frame, offset, range, false);
+    }
+
+    private void record(int id, int frame, float offset, float range, boolean judgedHere) {
+        Entry entry = entries.get(id);
         if (entry == null) {
             entry = new Entry();
             entries.put(id, entry);

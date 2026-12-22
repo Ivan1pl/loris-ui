@@ -20,13 +20,13 @@ import java.util.function.Supplier;
 public class ModalPopup extends Panel {
     private ModalPopup(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
                        IntBinaryOperator height, Layout layout, Supplier<Background> background,
-                       Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
-                       Supplier<Panel> tooltip, ScrollDirection scrollDirection, boolean grabsMouseWheel,
-                       Supplier<Float> scrollSpeed, boolean ignoreMouseInput, int paddingTop, int paddingBottom,
-                       int paddingLeft, int paddingRight, HoverAction hoverAction) {
-        super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollDirection,
-                grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft,
-                paddingRight, hoverAction);
+                       Supplier<Float> opacity, Supplier<Boolean> open, List<IntBiFunction<Component>> content,
+                       List<Style> styles, Supplier<Panel> tooltip, ScrollDirection scrollDirection,
+                       boolean grabsMouseWheel, Supplier<Float> scrollSpeed, boolean ignoreMouseInput, int paddingTop,
+                       int paddingBottom, int paddingLeft, int paddingRight, HoverAction hoverAction) {
+        super(id, x, y, width, height, layout, background, opacity, open, content, styles, tooltip, scrollDirection,
+                grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight,
+                hoverAction);
     }
 
     /**

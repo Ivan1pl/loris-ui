@@ -373,6 +373,52 @@ class PanelTest {
     }
 
     @Test
+    void shouldDefaultToFullOpacityAndKeepASetValueOnEveryPanelType() {
+        List<Executable> checks = new ArrayList<>();
+        for (Panel panel : buildEachType(UnaryOperator.identity())) {
+            checks.add(() -> Assertions.assertEquals(1f, panel.getOpacity(), 1e-6f, panel.getId()));
+        }
+        for (Panel panel : buildEachType(builder -> builder.opacity(0.25f))) {
+            checks.add(() -> Assertions.assertEquals(0.25f, panel.getOpacity(), 1e-6f, panel.getId()));
+        }
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    void shouldAcceptOnlyOpacitiesFromZeroToOne() {
+        List<Executable> checks = new ArrayList<>();
+        for (float opacity : new float[] {0f, 1f}) {
+            Panel constant = Panel.panelBuilder("panel").size(10, 10).opacity(opacity).build();
+            Panel supplied = Panel.panelBuilder("panel").size(10, 10).opacity(() -> opacity).build();
+            checks.add(() -> Assertions.assertEquals(opacity, constant.getOpacity(), 1e-6f));
+            checks.add(() -> Assertions.assertEquals(opacity, supplied.getOpacity(), 1e-6f));
+        }
+        for (float opacity : new float[] {-0.1f, 1.1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            String message = "Opacity " + opacity + " is not in the range 0.0 to 1.0";
+            Panel supplied = Panel.panelBuilder("panel").size(10, 10).opacity(() -> opacity).build();
+            checks.add(() -> assertIllegalArgument(message, () -> Panel.panelBuilder("panel").opacity(opacity)));
+            checks.add(() -> assertIllegalArgument(message, supplied::getOpacity));
+        }
+        Assertions.assertAll(checks);
+    }
+
+    @Test
+    void shouldEvaluateOpacitySupplierOnEachCallAndRejectANullOne() {
+        AtomicReference<Float> opacity = new AtomicReference<>(0.5f);
+        Panel panel = Panel.panelBuilder("panel").size(10, 10).opacity(opacity::get).build();
+
+        float before = panel.getOpacity();
+        opacity.set(0.75f);
+        float after = panel.getOpacity();
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(0.5f, before, 1e-6f),
+                () -> Assertions.assertEquals(0.75f, after, 1e-6f),
+                () -> assertNullPointer("opacity",
+                        () -> Panel.panelBuilder("panel").opacity((Supplier<Float>) null)));
+    }
+
+    @Test
     void shouldReportZeroPositionAndNoRequestWhenBuilt() {
         List<Executable> checks = new ArrayList<>();
         for (Panel panel : buildEachType(UnaryOperator.identity())) {

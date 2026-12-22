@@ -10,6 +10,7 @@ import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.style.StyleApplier;
+import imgui.ImDrawList;
 import imgui.ImGui;
 import imgui.ImGuiIO;
 import imgui.flag.*;
@@ -77,10 +78,21 @@ public class PanelRenderer extends Renderer<Panel> {
         if (!component.isOpen() && !topLevel) {
             return;
         }
+        // Both reject an invalid supplied value, so they are read before anything is changed
+        float opacity = component.getOpacity();
+        float scrollSpeed = component.getScrollSpeed();
+        int startDepth = styleStack.depth();
+        for (Style style : component.getStyles()) {
+            styleStack.pushStyle(style, rendererProvider);
+        }
+        // Read after the panel's styles, one of which may set the alpha too
+        float alpha = PanelOpacity.alpha(ImGui.getStyle().getAlpha(), opacity);
+        // An invisible panel is drawn like a visible one, but it and everything inside it take no input
+        boolean takesInput = enableInput && PanelOpacity.isVisible(alpha);
         // A panel ignores mouse input by its own setting only, which applies to every window it begins and is passed
         // to its children, so a nested panel that takes mouse input still takes it
         boolean ignoreMouseInput = component.isIgnoreMouseInput();
-        int inputFlags = WindowInputFlags.of(enableInput, ignoreMouseInput);
+        int inputFlags = WindowInputFlags.of(takesInput, ignoreMouseInput);
         boolean enclosingGrabsMouseWheel = grabsMouseWheel;
         if (topLevel) {
             grabsMouseWheel = component.isGrabsMouseWheel();
@@ -89,23 +101,20 @@ public class PanelRenderer extends Renderer<Panel> {
         ScrollDirection scrollDirection = component.getScrollDirection();
         boolean scrollsHorizontally = scrollsHorizontally(scrollDirection);
         boolean scrollsVertically = scrollsVertically(scrollDirection);
-        float scrollSpeed = component.getScrollSpeed();
         // Dear ImGui scrolls every window at the same speed, so the panel's own window takes the wheel of a panel with
         // another speed, in place of its content window. The content window of a panel that scrolls only horizontally
         // has no vertical scroll range, so Dear ImGui would send the vertical wheel to a window that contains the
         // panel, and the panel's own window takes that wheel at any speed
-        boolean mayTakeWheel = wheelScrolls && enableInput && !ignoreMouseInput;
+        boolean mayTakeWheel = wheelScrolls && takesInput && !ignoreMouseInput;
         boolean scalesWheel = mayTakeWheel && scrollSpeed != 1f && scrollDirection != ScrollDirection.NONE;
         boolean takesWheel = scalesWheel || mayTakeWheel && scrollDirection == ScrollDirection.HORIZONTAL;
         // The own window of any panel can have a scroll range left from the frame before, in which it took the wheel
         int panelFlags = inputFlags | ImGuiWindowFlags.NoScrollbar;
-        int startDepth = styleStack.depth();
-        for (Style style : component.getStyles()) {
-            styleStack.pushStyle(style, rendererProvider);
-        }
         // The slot is set during every frame, so null means this panel and its children take no input
-        KeyboardFocus keyboardFocus = enableInput ? ImGuiState.keyboardFocus : null;
+        KeyboardFocus frameKeyboardFocus = ImGuiState.keyboardFocus;
+        KeyboardFocus keyboardFocus = takesInput ? frameKeyboardFocus : null;
         boolean popupScopePushed = false;
+        ImGui.pushStyleVar(ImGuiStyleVar.Alpha, alpha);
         try {
             String id = component.getId() + "_panel";
             int imGuiId = ImGui.getID(id);
@@ -131,10 +140,9 @@ public class PanelRenderer extends Renderer<Panel> {
                 if (!open) {
                     return;
                 }
-                if (keyboardFocus != null) {
-                    keyboardFocus.pushPopupScope();
-                    popupScopePushed = true;
-                }
+                // Also without input: an open popup keeps the keyboard focus from everything behind it
+                frameKeyboardFocus.pushPopupScope();
+                popupScopePushed = true;
             } else if (topLevel) {
                 int flags = FLAGS_WINDOW | panelFlags;
                 if (component.isOpen()) {
@@ -166,14 +174,16 @@ public class PanelRenderer extends Renderer<Panel> {
                 horizontalWheel = takeHorizontalWheel();
                 verticalWheel = takeVerticalWheel();
             }
-            boolean hovered = ImGui.isWindowHovered(ImGuiHoveredFlags.ChildWindows);
+            // In the first frame without input, Dear ImGui still reports the hover of the frame before
+            boolean hovered = takesInput && ImGui.isWindowHovered(ImGuiHoveredFlags.ChildWindows);
             // The hover action runs before the tooltip and the background are read, so its changes show at once
             Background background;
             if (component instanceof Button button) {
                 ImGui.dummy(component.getWidth(w, h), component.getHeight(w, h));
                 ImGui.setCursorPos(posX, posY);
                 boolean mouseClicked = ImGui.isMouseClicked(ImGuiMouseButton.Left);
-                boolean mouseDown = ImGui.isKeyDown(ImGuiKey.MouseLeft);
+                // A held press keeps a button hovered, but not one without input; its release still ends the press
+                boolean mouseDown = takesInput && ImGui.isKeyDown(ImGuiKey.MouseLeft);
                 boolean mouseReleased = ImGui.isKeyReleased(ImGuiKey.MouseLeft);
                 int focus = 0;
                 if (keyboardFocus != null) {
@@ -200,14 +210,15 @@ public class PanelRenderer extends Renderer<Panel> {
                     ImGui.pushStyleColor(ImGuiCol.PopupBg, 0, 0, 0, 0);
                     ImGui.pushStyleColor(ImGuiCol.Border, 0, 0, 0, 0);
                     ImGui.pushStyleVar(ImGuiStyleVar.WindowBorderSize, 0.0f);
-
-                    ImGui.beginTooltip();
-                    // Nothing in a tooltip takes input, so nothing in it can take keyboard focus either
-                    render(tooltip, w, h, rendererProvider, bundleKeyResolver, false, false, ignoreMouseInput);
-                    ImGui.endTooltip();
-
-                    ImGui.popStyleVar(1);
-                    ImGui.popStyleColor(2);
+                    try {
+                        ImGui.beginTooltip();
+                        // Nothing in a tooltip takes input, so nothing in it can take keyboard focus either
+                        render(tooltip, w, h, rendererProvider, bundleKeyResolver, false, false, ignoreMouseInput);
+                        ImGui.endTooltip();
+                    } finally {
+                        ImGui.popStyleVar(1);
+                        ImGui.popStyleColor(2);
+                    }
                 }
             }
             if (background != null) {
@@ -280,8 +291,12 @@ public class PanelRenderer extends Renderer<Panel> {
                         horizontalScrollTracker.scrolls(imGuiId) ? contentHeight - scrollbarSize : contentHeight,
                         scrollSpeed);
             }
-            applyScroll(component, scrollsHorizontally, scrollsVertically, imGuiId, frame, distanceX, distanceY);
+            applyScroll(component, scrollsHorizontally, scrollsVertically, takesInput, imGuiId, frame, distanceX,
+                    distanceY);
             ImGui.beginChild(id + "_content", contentWidth, contentHeight, false, contentFlags);
+            if (!takesInput) {
+                WindowScrollbars.release();
+            }
             // Read immediately after that Begin, while the window that scrolls is current
             float horizontalRange = scrollsHorizontally ? ImGui.getScrollMaxX() : 0f;
             horizontalScrollTracker.update(component, imGuiId, frame, scrollsHorizontally ? ImGui.getScrollX() : 0f,
@@ -290,11 +305,11 @@ public class PanelRenderer extends Renderer<Panel> {
             verticalScrollTracker.update(component, imGuiId, frame, scrollsVertically ? ImGui.getScrollY() : 0f,
                     verticalRange);
             if (component.getLayout() == Layout.NONE) {
-                renderLayers(component, id, w, h, rendererProvider, bundleKeyResolver, enableInput);
+                renderLayers(component, id, w, h, rendererProvider, bundleKeyResolver, takesInput);
             } else if (!component.getContent().isEmpty()) {
                 Component first = component.getContent().getFirst().apply(w, h);
                 rendererProvider.getRenderer(first).render(
-                        first, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
+                        first, w, h, rendererProvider, bundleKeyResolver, false, takesInput, ignoreMouseInput);
                 float offsetX = ImGui.getItemRectSizeX();
                 for (int i = 1; i < component.getContent().size(); ++i) {
                     if (component.getLayout() == Layout.HORIZONTAL) {
@@ -302,7 +317,7 @@ public class PanelRenderer extends Renderer<Panel> {
                     }
                     Component c = component.getContent().get(i).apply(w, h);
                     rendererProvider.getRenderer(c).render(
-                            c, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
+                            c, w, h, rendererProvider, bundleKeyResolver, false, takesInput, ignoreMouseInput);
                     offsetX += ImGui.getItemRectSize().x;
                 }
             }
@@ -325,8 +340,9 @@ public class PanelRenderer extends Renderer<Panel> {
         } finally {
             // The only pop of the popup's scope, also after a failure inside the popup
             if (popupScopePushed) {
-                keyboardFocus.popScope();
+                frameKeyboardFocus.popScope();
             }
+            ImGui.popStyleVar();
             styleStack.popStyles(startDepth);
             grabsMouseWheel = enclosingGrabsMouseWheel;
         }
@@ -342,6 +358,7 @@ public class PanelRenderer extends Renderer<Panel> {
         boolean ignoreMouseInput = component.isIgnoreMouseInput();
         float posX = ImGui.getCursorPosX();
         float posY = ImGui.getCursorPosY();
+        ImDrawList contentDrawList = ImGui.getWindowDrawList();
         for (int i = 0; i < component.getContent().size(); ++i) {
             Component c = component.getContent().get(i).apply(w, h);
             boolean layerIgnoresMouseInput = switch (c) {
@@ -352,8 +369,22 @@ public class PanelRenderer extends Renderer<Panel> {
             ImGui.setCursorPos(posX, posY);
             ImGui.beginChild(id + "_layer_" + i, 0, 0, CHILD_FLAGS_LAYER,
                     FLAGS_LAYER | WindowInputFlags.of(enableInput, layerIgnoresMouseInput));
-            rendererProvider.getRenderer(c).render(
-                    c, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
+            // A text's outline and shadow reach out of its layer, up to the edge of the panel's content
+            boolean widensClipArea = c instanceof Text;
+            ImDrawList layerDrawList = ImGui.getWindowDrawList();
+            if (widensClipArea) {
+                ImGui.pushClipRect(contentDrawList.getClipRectMinX(), contentDrawList.getClipRectMinY(),
+                        contentDrawList.getClipRectMaxX(), contentDrawList.getClipRectMaxY(), false);
+            }
+            try {
+                rendererProvider.getRenderer(c).render(
+                        c, w, h, rendererProvider, bundleKeyResolver, false, enableInput, ignoreMouseInput);
+            } finally {
+                if (widensClipArea) {
+                    // Not ImGui.popClipRect(), which would pop from a window that a failed renderer left open
+                    layerDrawList.popClipRect();
+                }
+            }
             ImGui.endChild();
         }
     }
@@ -384,16 +415,20 @@ public class PanelRenderer extends Renderer<Panel> {
     // Called immediately before the Begin of the window that scrolls, with no other window begun in between. A
     // negative target leaves the offset of its direction as it is. A direction the panel does not scroll in is held
     // at 0, whatever else would move it, and its tracker is still asked, so that it judges and drops a request. The
-    // distances are those of the wheel that the panel's own window took; a request that is applied overrides them
-    private void applyScroll(Panel component, boolean scrollsHorizontally, boolean scrollsVertically, int imGuiId,
-                             int frame, float wheelDistanceX, float wheelDistanceY) {
+    // distances are those of the wheel that the panel's own window took; a request that is applied overrides them.
+    // Without input the offset of the frame before is held instead: in the first such frame Dear ImGui has already
+    // scrolled the content window with a wheel motion, as the window still took input in the frame before
+    private void applyScroll(Panel component, boolean scrollsHorizontally, boolean scrollsVertically,
+                             boolean takesInput, int imGuiId, int frame, float wheelDistanceX, float wheelDistanceY) {
         float targetX = horizontalScrollTracker.scrollTarget(component, imGuiId, frame);
         float targetY = verticalScrollTracker.scrollTarget(component, imGuiId, frame);
         if (targetX < 0) {
-            targetX = horizontalScrollTracker.wheelTarget(imGuiId, frame, wheelDistanceX);
+            targetX = takesInput ? horizontalScrollTracker.wheelTarget(imGuiId, frame, wheelDistanceX)
+                    : horizontalScrollTracker.heldTarget(imGuiId, frame);
         }
         if (targetY < 0) {
-            targetY = verticalScrollTracker.wheelTarget(imGuiId, frame, wheelDistanceY);
+            targetY = takesInput ? verticalScrollTracker.wheelTarget(imGuiId, frame, wheelDistanceY)
+                    : verticalScrollTracker.heldTarget(imGuiId, frame);
         }
         if (!scrollsHorizontally) {
             targetX = 0f;

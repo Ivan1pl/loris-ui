@@ -13,9 +13,9 @@ import java.util.function.Supplier;
  * A panel that runs an action when the user clicks it.
  *
  * <p>A button is a {@link Panel}: its content, for example a {@link Text} label, is laid out like a panel's, and it
- * supports the same position, size, padding, background, tooltip and style settings. In addition, a button can show a
- * different background while the pointer is over it (hovered), while it is being pressed (active) and while it is
- * disabled; each of these falls back to the base background when unset. A disabled button ignores clicks. While
+ * supports the same position, size, padding, background, opacity, tooltip and style settings. In addition, a button can
+ * show a different background while the pointer is over it (hovered), while it is being pressed (active) and while it
+ * is disabled; each of these falls back to the base background when unset. A disabled button ignores clicks. While
  * another control holds the pointer, for example while a scroll bar is being dragged, the button does not accept the
  * press that begins a click.
  *
@@ -44,17 +44,18 @@ public class Button extends Panel implements Focusable {
     private final FocusState focusState = new FocusState();
 
     private Button(Supplier<String> id, IntBinaryOperator x, IntBinaryOperator y, IntBinaryOperator width,
-                   IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Boolean> open,
-                   List<IntBiFunction<Component>> content, List<Style> styles, Supplier<Panel> tooltip,
+                   IntBinaryOperator height, Layout layout, Supplier<Background> background, Supplier<Float> opacity,
+                   Supplier<Boolean> open, List<IntBiFunction<Component>> content, List<Style> styles,
+                   Supplier<Panel> tooltip,
                    ScrollDirection scrollDirection, boolean grabsMouseWheel, Supplier<Float> scrollSpeed,
                    boolean ignoreMouseInput, int paddingTop, int paddingBottom, int paddingLeft,
                    int paddingRight, HoverAction hoverAction,
                    Supplier<Background> activeBackground, Supplier<Background> hoveredBackground,
                    Supplier<Background> disabledBackground, Supplier<Boolean> enabled, Runnable action,
                    FocusAction focusAction) {
-        super(id, x, y, width, height, layout, background, open, content, styles, tooltip, scrollDirection,
-                grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft,
-                paddingRight, hoverAction);
+        super(id, x, y, width, height, layout, background, opacity, open, content, styles, tooltip, scrollDirection,
+                grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop, paddingBottom, paddingLeft, paddingRight,
+                hoverAction);
         this.activeBackground = activeBackground;
         this.hoveredBackground = hoveredBackground;
         this.disabledBackground = disabledBackground;
@@ -432,10 +433,10 @@ public class Button extends Panel implements Focusable {
 
         @Override
         public Button build() {
-            return doBuild((id, x, y, width, height, layout, background, open, content, styles, tooltip,
+            return doBuild((id, x, y, width, height, layout, background, opacity, open, content, styles, tooltip,
                             scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
                             paddingBottom, paddingLeft, paddingRight, hoverAction) ->
-                    new Button(id, x, y, width, height, layout, background, open, content, styles, tooltip,
+                    new Button(id, x, y, width, height, layout, background, opacity, open, content, styles, tooltip,
                             scrollDirection, grabsMouseWheel, scrollSpeed, ignoreMouseInput, paddingTop,
                             paddingBottom, paddingLeft, paddingRight, hoverAction, activeBackground, hoveredBackground,
                             disabledBackground, enabled, action, focusAction));

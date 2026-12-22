@@ -59,8 +59,8 @@ public class ComboBoxRenderer<ItemType> extends Renderer<ComboBox<ItemType>> {
                     keyboardFocus.pushComboScope(comboId);
                 }
                 try {
-                    // The renderer closes a disabled combo itself, also when it takes no keyboard focus
-                    if ((focusResult & KeyboardFocus.CLOSE_COMBO_SCOPE) != 0 || !enabled) {
+                    // The renderer closes a combo that is disabled or takes no input itself
+                    if ((focusResult & KeyboardFocus.CLOSE_COMBO_SCOPE) != 0 || !enabled || !enableInput) {
                         ImGui.closeCurrentPopup();
                     }
                     renderItems(component, w, h, rendererProvider, bundleKeyResolver, keyboardFocus);
@@ -143,12 +143,14 @@ public class ComboBoxRenderer<ItemType> extends Renderer<ComboBox<ItemType>> {
 
             ComboBoxItemStyle itemStyle = component.getItemStyle();
             var itemStyles = rendererProvider.getStyleApplier(itemStyle).applyStyles(itemStyle, rendererProvider);
-            boolean clicked = ImGui.selectable("", selected, selectableFlags, 0, item.label().getHeight(w, h));
+            // The list's own window still takes input in the frame that closes it because the combo takes none
+            boolean clicked = ImGui.selectable("", selected, selectableFlags, 0, item.label().getHeight(w, h))
+                    && keyboardFocus != null;
             rendererProvider.getStyleApplier(itemStyle).popStyles(itemStyles);
             if (clicked || activated) {
                 component.setSelectedItem(item.item());
             }
-            if (clicked && keyboardFocus != null) {
+            if (clicked) {
                 keyboardFocus.reportClick(itemId);
             }
             if (activated) {

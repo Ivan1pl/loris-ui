@@ -19,6 +19,7 @@ public class ExampleLineScreen extends LorisScreen {
     private static final List<Float> HEAD_SIZES = List.of(10f, 20f, 40f);
     private static final int MOVE_STEP = 20;
     private static final int MOVE_RANGE = 100;
+    private static final List<Float> OPACITIES = List.of(1f, 0.5f, 0f);
     private final Panel panel;
     private LineStyle lineStyle = LineStyle.SOLID;
     private ArrowStyle arrowStyle = ArrowStyle.FILLED;
@@ -28,6 +29,7 @@ public class ExampleLineScreen extends LorisScreen {
     private Float headSize;
     private int offset;
     private int clicks;
+    private float opacity = OPACITIES.getFirst();
 
     public ExampleLineScreen(Font font, Runnable backAction) {
         Objects.requireNonNull(backAction, "backAction");
@@ -77,6 +79,10 @@ public class ExampleLineScreen extends LorisScreen {
                         .addContent(ExampleFocusScreen.createTextButton("line_move", 90, "global.lineMove",
                                 () -> offset = (offset + MOVE_STEP) % (MOVE_RANGE + MOVE_STEP), font))
                         .addContent(createGap())
+                        // Outside the drawing, which takes no input at opacity 0
+                        .addContent(ExampleFocusScreen.createTextButton("line_opacity", 90, "global.lineOpacity",
+                                () -> opacity = next(OPACITIES, opacity), font))
+                        .addContent(createGap())
                         .addContent(ExampleFocusScreen.createTextButton("line_back", 90, "global.back", backAction,
                                 font))
                         .build())
@@ -102,6 +108,7 @@ public class ExampleLineScreen extends LorisScreen {
                 .layout(Layout.NONE)
                 .scrollDirection(ScrollDirection.NONE)
                 .backgroundColor(new Color(0.12f, 0.12f, 0.12f, 1f))
+                .opacity(() -> opacity)
                 // The button is below the arrow that crosses it and still takes the mouse
                 .addContent(createClickArea(font))
                 .addContent(styledLine()

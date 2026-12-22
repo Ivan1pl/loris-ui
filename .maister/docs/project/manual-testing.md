@@ -17,7 +17,7 @@ The `examples` project is the manual test bed. It has six run tasks, one per hos
 
 - Run them one at a time, or all six at once with `./gradlew runAllExamples` (each in its own JVM; the task fails naming every failed example once all have exited).
 - For SDL_GPU and Vulkan, pass `-Dlorisui.example.gpuDebug=true` (also to `runAllExamples`): SDL_GPU creates its device in debug mode with validation, Vulkan enables `VK_LAYER_KHRONOS_validation` (from the Vulkan SDK) with a debug messenger. Checks run with it must produce no validation errors.
-- The four shared screens are used: `ExampleScreen` (components, the "Canvas" tab, "Hide UI", the "Focus" button), `ExampleFocusScreen` (keyboard navigation and focusable components, reached through "Focus", left through "Back"), `ExampleScrollScreen` (the panel scroll position, reached through "Scroll" on the focus screen, left through "Back" to the focus screen) and `ExampleLineScreen` (lines and arrows, reached through "Lines" on the focus screen, left through "Back" to the focus screen).
+- The four shared screens are used: `ExampleScreen` (components, the "Canvas" tab, "Hide UI", the "Focus" button), `ExampleFocusScreen` (keyboard navigation and focusable components, reached through "Focus", left through "Back"), `ExampleScrollScreen` (the panel scroll position, reached through "Scroll" on the focus screen, left through "Back" to the focus screen) and `ExampleLineScreen` (lines and arrows, and panel opacity, reached through "Lines" on the focus screen, left through "Back" to the focus screen).
 - In the jME examples F1 toggles the UI (removing and re-adding the display, so it also exercises re-attach); "Hide UI" removes the display from inside a frame. In the LWJGL examples "Hide UI" closes the display for good.
 
 ## Native Lifecycle
@@ -208,8 +208,9 @@ On `ExampleScrollScreen`, on all six examples. The strip is the row of cells "Ce
 11. A top-level panel and a popup that scroll only horizontally: make a temporary, uncommitted change that gives the modal popup (`scroll_modal`) `scrollDirection(ScrollDirection.HORIZONTAL)` and `layout(Layout.HORIZONTAL)`: the modal shows a horizontal scrollbar only, the wheel over it scrolls its lines sideways, and its background stays in place. Revert the change afterwards.
 12. Scroll speed: the "-" and "+" buttons below the vertical panel halve and double the speed of the vertical panel ("Vertical speed:") and of the strip ("Strip speed:"), from 0.25 to 4.00, and the button at a limit is disabled. The wheel scrolls each of the two panels by its own speed, the other one is not affected, and at 1.00 both scroll as fast as before any change. The strip still scrolls without moving the vertical panel. No background or row moves by a pixel, and no scrollbar flashes at a panel's edge, while the wheel turns or when a speed changes to or from 1.00. Scrollbar drags and the position buttons work as before at any speed, and a touchpad scrolls slowly at 0.25 without getting stuck.
 13. Scroll speed of a panel that scrolls both ways: make a temporary, uncommitted change that adds `scrollSpeed(3f)` in `createWidePanel`: the wheel scrolls the left panel about three times as far per notch as before, also sideways with Shift, and the right panel still does not scroll. Revert the change afterwards.
+14. The wheel over a cut-off text: make a temporary, uncommitted change that makes the strip's cell texts wider than their 90 px (`"A long text in cell " + cell`): the wheel over a cell, also sideways or with Shift, scrolls the strip, and the letters do not move inside their cell. Revert the change afterwards.
 
-The panel scroll direction checks have not been verified yet (pending the first manual pass). Which window the wheel scrolls, which scrollbars Dear ImGui enables and the reported positions were checked against a headless Dear ImGui 1.92.7 context (2026-12-08), and so were the scroll distances at several scroll speeds (2026-12-21); the drawing, the scrollbar drags and real input events were not.
+The panel scroll direction checks have not been verified yet (pending the first manual pass). Which window the wheel scrolls, which scrollbars Dear ImGui enables and the reported positions were checked against a headless Dear ImGui 1.92.7 context (2026-12-08), and so were the scroll distances at several scroll speeds (2026-12-21) and the wheel over a cut-off text (2026-12-22); the drawing, the scrollbar drags and real input events were not.
 
 ## Text Wrap Modes
 
@@ -244,6 +245,26 @@ On one example (the underline is drawn the same way with every host and graphics
     5. `display.setDisplayScale(1.5f)` as for the [display scale checks](#display-scale): the underline is scaled with the text.
 
 Checks (2.1) to (2.5) were last verified with Dear ImGui 1.92.7 on GLFW + OpenGL 3 (2026-12-07), with equivalent texts in a screen of their own drawn into a hidden window and read back; check (1) is pending.
+
+## Text Outline and Shadow
+
+What this covers: the outline and shadow of `TextRenderer` against Dear ImGui's real text drawing (gaps between the copies, what cuts the effects off, their drawing order and how they fade), the clip area of a `Text` layer in a `NONE` panel and the limit on the number of copies.
+
+On one example unless a check says otherwise (the effects are drawn the same way with every host and graphics API), on `ExampleScreen`:
+
+1. "Tab 3": the green, underlined percentage has a black outline and behind it a white shadow, 2 px right and down, with the outlined shape. The underline has both. The text stays centered and where it was while "+" and "-" change the value, and nothing is cut off at the text's own edge.
+2. Make temporary, uncommitted changes to the percentage text, and revert them afterwards:
+   1. `outlineThickness` 1, 2, 3 and 4: the outline has no gaps or notches, also around the dot of an `i`, the circles of `%` and thin strokes (add `.append(" ij1l.")` to the text);
+   2. `shadowOffset(-3f, -3f)`: the shadow is left of and above the outline;
+   3. without `outlineColor`: the shadow is a single sharp copy of the letters and the underline.
+3. Wrapped and aligned text: make a temporary, uncommitted change that gives the text of "Tab 1" (`WORD_WRAP`) and of "Tab 2" (`ELLIPSIS`) an `outlineColor` and a `shadowColor`, with `Align.CENTER`, then `Align.RIGHT`: every line has both, the dots included, no line's effect covers the letters of another line, and the lines break where they did without the effects. Revert the change afterwards.
+4. Text at the panel edge: make a temporary, uncommitted change that gives the paragraph below the image on "Tab 3" `outlineColor(Color.BLACK)`, `outlineThickness(4f)`, `shadowColor(Color.BLUE)` and `shadowOffset(8f, 8f)`: the effects are cut off only at the edges of the tab content's area inside its padding and at its scrollbar, also while the content is scrolled, and nothing of them is drawn over the tab buttons or the padding. Revert the change afterwards.
+5. Disabled content: make a temporary, uncommitted change that gives the "-" text of `progress_minus` an `outlineColor` and a `shadowColor`: at 0% the effects are dimmed with the text, and after "+" they are not. Revert the change afterwards.
+6. Fading: make a temporary, uncommitted change that adds `opacity(0.5f)` to `tab3_layers`: the percentage fades with its outline and shadow. The outlined text stays stronger than what surrounds it, and the outline shows through its letters, because the copies overlap. Revert the change afterwards.
+7. `display.setDisplayScale(1.5f)` as for the [display scale checks](#display-scale): the outline and shadow are scaled with the text and have no gaps.
+8. A long outlined text, on `runJme3Example`: make a temporary, uncommitted change that replaces `localizedText("global.tab3.content")` on "Tab 3" by `text("outline ".repeat(50))` with `wrapMode(Text.WrapMode.WORD_WRAP)`, `outlineColor(Color.BLACK)` and `outlineThickness(4f)`, then repeat with 100 and 300 in place of 50. The outline is 3 px, then 1 px, then absent, the letters are all drawn and the example keeps running. Revert the change afterwards.
+
+The text outline and shadow checks have not been verified yet (pending the first manual pass). Where the copies are drawn and cut off, their order, their fading and the copy limit were checked against a headless Dear ImGui 1.92.7 context (2026-12-22); the look on screen was not.
 
 ## Panel `NONE` Layout
 
@@ -287,6 +308,27 @@ On all six examples, on `ExampleScreen`'s "Tab 3", where the tinted overlay over
 4. Tab reaches the "-" button, which shows its focus look, and the activation key lowers the progress.
 
 The checks of panels that ignore mouse input have not been verified yet (pending the first manual pass).
+
+## Panel Opacity
+
+What this covers: `Panel.opacity` against a real Dear ImGui context: the fading of everything in a panel, and the mouse, keyboard, popups and layout at opacity 0.
+
+On all six examples:
+
+1. On `ExampleLineScreen`, "Opacity" in the bottom row cycles the drawing panel through 1, 0.5 and 0. At 0.5 its background, lines, arrows and the "Clicks" button with its image and text are faded together, and what lies below shows through what is drawn over it. At 0 nothing of the panel is drawn. The rows below it never move.
+2. At 0.5 the "Clicks" button shows its hover look, counts clicks and is reached with Tab. At 0 it shows no hover look, a click where it is changes nothing (the count is the same at 1 again), and Tab skips it.
+3. On `ExampleFocusScreen`, "Open modal" fades the modal popup in over about half a second, and so does every later opening after "Close". "Focus modal" fades it in too, with the caret in its input from the start, and after a submit with Enter the next opening fades again.
+
+The next checks need an opacity that reaches 0 while something is in use. Where they say "blinking", add, temporarily and uncommitted, `.opacity(() -> System.nanoTime() / 3_000_000_000L % 2 == 0 ? 1f : 0f)` to the named panel, which then is visible and invisible in turns of 3 s, and revert it afterwards.
+
+4. `focus_inputs` blinking: type in the text input until it vanishes. The editing ends, further keys are not captured (in the jME examples F1 toggles the UI), "Focused:" clears, Tab skips both inputs, and the text input keeps what was typed. When the row is back, the focus does not return by itself.
+5. `row4_combo` on `ExampleScreen` blinking: open the combo box and wait. The list closes when the box vanishes, and does not reopen.
+6. `row1` on `ExampleScreen` blinking: hold the mouse button on "+" until the row vanishes, then release: the progress does not change, and "Hovers: n" does not grow while the row is invisible.
+7. `scroll_content` on `ExampleScrollScreen` blinking: drag the scrollbar grab until the panel vanishes and keep moving the mouse with the button held. When the panel is back, it no longer follows the drag, and it has moved at most one step since it vanished. While it is invisible, the wheel does not scroll it.
+8. The modal popup of `ExampleFocusScreen` blinking (in place of its `opacity(this::modalOpacity)`): while it is invisible, the dark layer behind it stays, nothing behind reacts to the mouse, Tab or the activation key, and the popup stays open: it is back 3 s later.
+9. Nested panels and popups: make a temporary, uncommitted change that adds `opacity(0.5f)` to `line_panel`, and cycle "Opacity": the whole panel is faded, and at 0.5 the drawing is fainter than the rest of it. Then add `opacity(0.5f)` to `example_panel`: the whole panel is faded, also the open combo box list. Revert the changes afterwards.
+
+The panel opacity checks have not been verified yet (pending the first manual pass). The alpha of what is drawn, the input, popups and scroll requests at opacity 0 were checked against a headless Dear ImGui 1.92.7 context (2026-12-22); the look on screen and real input events were not.
 
 ## Canvas
 
@@ -347,7 +389,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
    1. inputs: Tab into a text or number input shows the caret, typing and Tab off keep the edit and deactivate it; holding Tab across inputs at a low frame rate leaves no stray caret; Enter in an edited input submits once, after its value is committed, and ends the editing;
    2. combo boxes: a focused combo opens on Enter at its selected item, Tab, Shift+Tab, Up and Down move with the highlight, Enter selects, closes and returns the focus.
 10. Re-run the [focusable-components checks](#focusable-components) (1) to (14) on `ExampleFocusScreen` (check (14) also on `ExampleScreen`).
-11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`. Then re-check the panel scroll direction assumptions: a content height set with `SetNextWindowContentSize` that fits the window, also above a horizontal scrollbar, leaves it no vertical scroll range and no vertical scrollbar; a window without `HorizontalScrollbar` still has a horizontal scroll range, which `SetNextWindowScroll` holds at 0; the wheel goes to the innermost hovered window that has a scroll range in the wheel's direction, and a child window without one (or with `NoScrollWithMouse`) passes it on; a scroll offset set with `SetScrollY` after `Begin` applies at that window's next `Begin`, unless the wheel sets a new one before; one wheel notch scrolls by five lines of text vertically and two sideways, at most 0.67 of the window (the wheel step constants of `PanelRenderer`). Re-run the [panel scroll direction checks](#panel-scroll-direction) (1) to (13).
+11. Re-run the [panel scroll position checks](#panel-scroll-position) (1) to (9) on `ExampleScrollScreen`. Then re-check the panel scroll direction assumptions: a content height set with `SetNextWindowContentSize` that fits the window, also above a horizontal scrollbar, leaves it no vertical scroll range and no vertical scrollbar; a window without `HorizontalScrollbar` still has a horizontal scroll range, which `SetNextWindowScroll` holds at 0; the wheel goes to the innermost hovered window that has a scroll range in the wheel's direction, and a child window without one (or with `NoScrollWithMouse`) passes it on; a scroll offset set with `SetScrollY` after `Begin` applies at that window's next `Begin`, unless the wheel sets a new one before; one wheel notch scrolls by five lines of text vertically and two sideways, at most 0.67 of the window (the wheel step constants of `PanelRenderer`). Re-run the [panel scroll direction checks](#panel-scroll-direction) (1) to (14).
 12. Re-check the text area assumption of `TextRenderer`: a child window begun with a width of 0 or less is as wide as the available content width plus that width, at least 4 px; then re-run the [text wrap mode checks](#text-wrap-modes).
 13. Re-check the top-level panel order assumptions: `CreateNewWindow` puts a `NoBringToFrontOnFocus` window at the back of the display order; `FocusWindow` does not raise such a window; `BringWindowToDisplayBehind` places a window directly behind another in either direction; `EndFrame` keeps the order of root windows.
 14. Re-check the `NONE` layout assumptions: a window's own draw list is drawn before those of its child windows; sibling child windows are drawn and hit-tested in the order they were begun; a child begun with `AutoResizeX | AutoResizeY` takes the size of its content; then re-run the [panel `NONE` layout checks](#panel-none-layout).
@@ -357,6 +399,8 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 18. Re-check the mouse transparency assumptions: the hovered window is found by testing each window, child windows included, on its own and skipping those with `NoMouseInputs`, so a child without the flag is hovered inside a parent with it; `IsWindowHovered(ChildWindows)` follows the parent chain whatever the flags; `WantCaptureMouse` is false while no window is hovered and no button is held. Then re-run the [checks of panels that ignore mouse input](#panels-that-ignore-mouse-input).
 19. Re-check the underline assumptions of `TextRenderer`: text is drawn from its position truncated to whole pixels, and the lines of a text with line breaks are drawn left-aligned and one font size (`GetTextLineHeight`) apart; then re-run the [text underline checks](#text-underline).
 20. Re-check the font loading assumptions of `ImGuiRenderer.loadFonts`: `AddFontFromMemoryCompressedTTF` decompresses into a buffer the atlas owns, and its decoder accepts the literal-only stream of `StbCompressedFontData` (header, `0x07` blocks, `05 FA` and the Adler-32); a font added without glyph ranges preloads `U+0020` to `U+00FF`; every `Build()` re-runs the legacy preload without clearing the atlas, and that preload loads each font's `FallbackChar` with `FindGlyph`, which rasterizes the glyph at any font size; a `FallbackChar` changed after the first build does not change the font's fallback glyph. If imgui-java's binding now copies font data and glyph ranges, or supports `RendererHasTextures`, the workaround can go. Then temporarily register a font with glyph ranges beyond Latin-1 (for example Cyrillic) at a size of 128 px or more in an example, and check that those characters draw, also after re-attaching (jME, F1).
+21. Re-check the panel opacity assumptions of `PanelRenderer` and `PanelOpacity`: at a style alpha of `Float.MIN_NORMAL` every vertex has an alpha of 0, while popups stay open (at 0 they are closed) and windows lay out their content and keep their sizes and scroll ranges; `getWindowScrollbarID` gives the ID that is active while a window's scrollbar is dragged, and `clearActiveID` right after that window's `Begin` ends the drag, which `NoInputs` alone does not. Then re-run the [panel opacity checks](#panel-opacity).
+22. Re-check the text effect assumptions of `TextRenderer` and `TextEffects`: text is drawn from its position truncated to whole pixels (by `textUnformatted` and by a draw list's `addText`); a glyph and a filled rectangle take at most 4 vertices; imgui-java passes a character outside the Basic Multilingual Plane to Dear ImGui as two characters, each of which can be drawn (the copy count relies on it); and a clip rectangle pushed without intersection on a `NONE` layer replaces the layer's clip area, also for the child windows begun in it. Then re-run the [text outline and shadow checks](#text-outline-and-shadow).
 
 ## Not Covered by the Examples
 
