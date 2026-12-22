@@ -1,6 +1,6 @@
 # Java Formatting
 
-The style below is enforced by Checkstyle (`config/checkstyle/checkstyle.xml`, a failing gate in `./gradlew build`, see `build/gradle.md`) and mirrored in the repository's `.editorconfig`. There is no auto-formatter: write code in this style and fix what Checkstyle reports.
+The style below is enforced by Checkstyle (`config/checkstyle/checkstyle.xml`, a failing gate in `./gradlew build`, see `build/project-setup.md`) and mirrored in the repository's `.editorconfig`. There is no auto-formatter: write code in this style and fix what Checkstyle reports.
 
 ### Indentation, Braces and Line Length
 4-space indentation (no tabs), same-line (K&R) braces, 120-column limit, 8-space continuation indent. Wrapped parameter lists in declarations align under the first parameter. Fluent builder chains put one call per line. Empty constructors are written inline as `{}`.

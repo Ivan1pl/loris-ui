@@ -75,8 +75,17 @@ The renderer and style-applier shape, IDs, enabled and disabled drawing, input a
 
 ## Standards: build
 
-### Gradle (`standards/build/gradle.md`)
-Gradle and DSL, plugins, shared configuration, the Checkstyle and Javadoc gates, the aggregated Javadoc site, publishing (local and Maven Central), signing and licenses, dependency scopes, and the example run tasks.
+### Gradle Dependencies (`standards/build/dependencies.md`)
+How library versions and dependency scopes are declared. Read in full before: adding or upgrading a dependency, shared versions, choosing a scope, toolkit version ranges, optional bindings, native libraries.
+
+### Javadoc Build (`standards/build/javadoc.md`)
+How Javadoc is linted, filtered and collected by the build. Read in full before: the Javadoc gate, a new `impl` package or qualified export, the aggregated site.
+
+### Gradle Project Setup (`standards/build/project-setup.md`)
+How the Gradle build and its modules are set up. Read in full before: adding or naming a module, applying plugins, shared configuration in the root script, the Checkstyle gate, automatic module names, example run tasks.
+
+### Publishing (`standards/build/publishing.md`)
+How library artifacts are described, licensed, signed and released. Read in full before: POM metadata, local publishing, a Maven Central release, signing, credentials, module licenses and MIT-derived code.
 
 ## Standards: testing
 

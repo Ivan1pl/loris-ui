@@ -12,9 +12,9 @@ Target the latest Java LTS release — currently **Java 25**. Never target non-L
 - Use unnamed `_` for ignored lambda parameters and pattern bindings; name ignored catch/method parameters `ignored`.
 
 ```java
-switch (imageMode) {
-    case ImageMode.Fit _ -> renderTextureFit(id, width, height);
-    case ImageMode.Sprite sprite -> renderTextureSprite(sprite, id, width, height, tw, th);
+switch (mode) {
+    case ImageMode.Fit _ -> geometry.stretched(0, 0, textureWidth, textureHeight);
+    case ImageMode.Sprite sprite -> geometry.sprite(sprite);
 }
 return position((_, _) -> x, (_, _) -> y);
 ```
