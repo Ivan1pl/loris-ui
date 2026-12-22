@@ -17,7 +17,7 @@ The `examples` project is the manual test bed. It has six run tasks, one per hos
 
 - Run them one at a time, or all six at once with `./gradlew runAllExamples` (each in its own JVM; the task fails naming every failed example once all have exited).
 - For SDL_GPU and Vulkan, pass `-Dlorisui.example.gpuDebug=true` (also to `runAllExamples`): SDL_GPU creates its device in debug mode with validation, Vulkan enables `VK_LAYER_KHRONOS_validation` (from the Vulkan SDK) with a debug messenger. Checks run with it must produce no validation errors.
-- The four shared screens are used: `ExampleScreen` (components, the "Canvas" tab, "Hide UI", the "Focus" button), `ExampleFocusScreen` (keyboard navigation and focusable components, reached through "Focus", left through "Back"), `ExampleScrollScreen` (the panel scroll position, reached through "Scroll" on the focus screen, left through "Back" to the focus screen) and `ExampleLineScreen` (lines and arrows, and panel opacity, reached through "Lines" on the focus screen, left through "Back" to the focus screen).
+- The five shared screens are used: `ExampleScreen` (components, the "Canvas" tab, "Hide UI", the "Focus" button), `ExampleFocusScreen` (keyboard navigation and focusable components, reached through "Focus", left through "Back"), `ExampleScrollScreen` (the panel scroll position, reached through "Scroll" on the focus screen, left through "Back" to the focus screen), `ExampleLineScreen` (lines and arrows, and panel opacity, reached through "Lines" on the focus screen, left through "Back" to the focus screen) and `ExampleImageScreen` (image rotation, tint and offset, reached through "Image" on the focus screen, left through "Back" to the focus screen).
 - In the jME examples F1 toggles the UI (removing and re-adding the display, so it also exercises re-attach); "Hide UI" removes the display from inside a frame. In the LWJGL examples "Hide UI" closes the display for good.
 
 ## Native Lifecycle
@@ -330,6 +330,29 @@ The next checks need an opacity that reaches 0 while something is in use. Where 
 
 The panel opacity checks have not been verified yet (pending the first manual pass). The alpha of what is drawn, the input, popups and scroll requests at opacity 0 were checked against a headless Dear ImGui 1.92.7 context (2026-12-22); the look on screen and real input events were not.
 
+## Image Rotation, Tint and Offset
+
+What this covers: the drawing of `ImGuiBackend.renderTexture` and the image window of `ImageRenderer` against a real Dear ImGui context: rotated and tinted images in every image mode, where their corners are cut off, and the layout and mouse behavior of an image with a rotation or an offset.
+
+On `ExampleImageScreen` unless a check says otherwise; checks (1) and (2) on all six examples, the others on one:
+
+1. "Rotate left" and "Rotate right" turn both images together by 5°, "Rotate right" clockwise. All corners stay visible at every angle, and the 9-slice image has no gaps.
+2. "Tint" steps both images through none, red, green, blue and half-transparent white. Every tint shows its color, half-transparent white shows the background through the images, and "Reset" clears the angle and the tint.
+3. The status text shows the current angle and tint, and "Back" returns to the focus screen, also with the keyboard.
+4. Make temporary, uncommitted changes, and revert them afterwards:
+    1. each image mode (`repeat`, `fit`, `subImage`, `sprite`, `spriteResize`, `subImageResize`) turned by 30°: the whole picture is turned, without gaps;
+    2. a turned image without an offset in a padded panel: its corners are cut off at the edge of the panel's content, inside the padding;
+    3. a turned image in a vertical, a horizontal and a `NONE` panel, partly scrolled out of view: it is drawn up to the edge of the panel's content;
+    4. a turned image in a half-transparent panel: it is faded with the panel;
+    5. a `repeat` image larger than its panel: it is cut off at the panel's content, upright and turned.
+5. With temporary, uncommitted changes, reverted afterwards: an image with an offset moves the next component and the scroll range of its panel, by the same amount at 0° and at 45°.
+6. The other shared screens look as before, their panel backgrounds and the canvas included.
+7. With temporary, uncommitted changes, reverted afterwards:
+    1. a button that a turned corner covers, outside the image's own area, still reacts to the mouse;
+    2. in a `NONE` panel, a button below the free space of an offset does not react to the mouse.
+
+The image rotation, tint and offset checks (1) to (7) have not been verified yet (pending the first manual pass). The draw data of upright, untinted images, panel backgrounds and canvases was compared with the earlier drawing, and clip areas, layout and mouse behavior were checked, against a headless Dear ImGui 1.92.7 context (2026-12-22); the look on screen and real input events were not.
+
 ## Canvas
 
 What this covers: `CanvasRenderer` (hit-testing, `itemHoverable`, the wheel-consuming child), the native canvas texture paths of the four backends (create, partial update, GL state restore, SDL_GPU and Vulkan uploads, eviction and release) and the wheel withholding in the hosts (see [Not Covered](#not-covered-by-the-examples)).
@@ -401,6 +424,7 @@ LorisUI relies on Dear ImGui internals, and the runtime range `[1.92.7.1,1.93)` 
 20. Re-check the font loading assumptions of `ImGuiRenderer.loadFonts`: `AddFontFromMemoryCompressedTTF` decompresses into a buffer the atlas owns, and its decoder accepts the literal-only stream of `StbCompressedFontData` (header, `0x07` blocks, `05 FA` and the Adler-32); a font added without glyph ranges preloads `U+0020` to `U+00FF`; every `Build()` re-runs the legacy preload without clearing the atlas, and that preload loads each font's `FallbackChar` with `FindGlyph`, which rasterizes the glyph at any font size; a `FallbackChar` changed after the first build does not change the font's fallback glyph. If imgui-java's binding now copies font data and glyph ranges, or supports `RendererHasTextures`, the workaround can go. Then temporarily register a font with glyph ranges beyond Latin-1 (for example Cyrillic) at a size of 128 px or more in an example, and check that those characters draw, also after re-attaching (jME, F1).
 21. Re-check the panel opacity assumptions of `PanelRenderer` and `PanelOpacity`: at a style alpha of `Float.MIN_NORMAL` every vertex has an alpha of 0, while popups stay open (at 0 they are closed) and windows lay out their content and keep their sizes and scroll ranges; `getWindowScrollbarID` gives the ID that is active while a window's scrollbar is dragged, and `clearActiveID` right after that window's `Begin` ends the drag, which `NoInputs` alone does not. Then re-run the [panel opacity checks](#panel-opacity).
 22. Re-check the text effect assumptions of `TextRenderer` and `TextEffects`: text is drawn from its position truncated to whole pixels (by `textUnformatted` and by a draw list's `addText`); a glyph and a filled rectangle take at most 4 vertices; imgui-java passes a character outside the Basic Multilingual Plane to Dear ImGui as two characters, each of which can be drawn (the copy count relies on it); and a clip rectangle pushed without intersection on a `NONE` layer replaces the layer's clip area, also for the child windows begun in it. Then re-run the [text outline and shadow checks](#text-outline-and-shadow).
+23. Re-check the image drawing assumptions of `ImageRenderer` and `ImGuiBackend.renderTexture`: a clip rectangle pushed without intersection on a child window's draw list reaches past that window; `BeginChild` reports a child window that is out of view as not visible, and nothing is drawn in it then; and `ImDrawList::AddImageQuad` gives an upright image the same vertices as `ImGui::Image`. Then re-run the [image rotation, tint and offset checks](#image-rotation-tint-and-offset).
 
 ## Not Covered by the Examples
 

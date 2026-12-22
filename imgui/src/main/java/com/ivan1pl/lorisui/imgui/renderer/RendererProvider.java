@@ -115,21 +115,47 @@ public interface RendererProvider {
     TextureData loadTexture(Canvas canvas);
 
     /**
-     * Draws a texture as a {@code width} by {@code height} pixel image at the current Dear ImGui cursor position, using
-     * the given image mode to choose which part of the texture is shown and how it is scaled. An
-     * {@link ImageMode.Repeat} image is drawn as a grid of texture tiles at their native size, cut at the right and
-     * bottom edges, so it looks the same with every graphics API. Every tile is a separate Dear ImGui item, so the cost
-     * grows with the number of tiles; prefer textures that are not much smaller than the area they cover. Must be
-     * called on the host's UI thread, from a renderer while it draws.
+     * Draws a texture as an upright image in its own colors, as described for
+     * {@link #renderTexture(long, ImageMode, int, int, int, int, float, Color)}.
      *
      * @param id            texture ID, as returned in {@link TextureData#id()}
      * @param imageMode     how the texture is mapped onto the image; must not be null
      * @param width         width of the drawn image in pixels
      * @param height        height of the drawn image in pixels
-     * @param textureWidth  full width of the texture in pixels
-     * @param textureHeight full height of the texture in pixels
-     * @throws IllegalArgumentException if {@code imageMode} is {@link ImageMode.Repeat} and {@code textureWidth} or
+     * @param textureWidth  full width of the texture in pixels; must be positive
+     * @param textureHeight full height of the texture in pixels; must be positive
+     * @throws IllegalArgumentException if {@code textureWidth} or {@code textureHeight} is {@code 0} or less; nothing
+     *                                  is drawn then
+     */
+    default void renderTexture(long id, ImageMode imageMode, int width, int height, int textureWidth,
+                               int textureHeight) {
+        renderTexture(id, imageMode, width, height, textureWidth, textureHeight, 0f, null);
+    }
+
+    /**
+     * Draws a texture as a {@code width} by {@code height} pixel image at the current Dear ImGui cursor position, using
+     * the given image mode to choose which part of the texture is shown and how it is scaled, turned around the center
+     * of the image and multiplied by a tint color. An {@link ImageMode.Repeat} image is drawn as a grid of texture
+     * tiles at their native size, cut at the right and bottom edges, so it looks the same with every graphics API. The
+     * cost grows with the number of tiles; prefer textures that are not much smaller than the area they cover. Must be
+     * called on the host's UI thread, from a renderer while it draws.
+     *
+     * <p>The image is one Dear ImGui item of {@code width} by {@code height} pixels, whatever the rotation. The corners
+     * of a turned image reach out of that area. They are cut off at the clip area of the current window's draw list,
+     * so a renderer that shows them outside its window pushes a larger clip area on that draw list first.
+     *
+     * @param id            texture ID, as returned in {@link TextureData#id()}
+     * @param imageMode     how the texture is mapped onto the image; must not be null
+     * @param width         width of the drawn image in pixels, before it is turned
+     * @param height        height of the drawn image in pixels, before it is turned
+     * @param textureWidth  full width of the texture in pixels; must be positive
+     * @param textureHeight full height of the texture in pixels; must be positive
+     * @param rotation      angle in degrees by which the image is turned, positive clockwise; must be finite
+     * @param tint          color that the image's colors are multiplied by, whose alpha fades the image, or
+     *                      {@code null} for no tint
+     * @throws IllegalArgumentException if {@code rotation} is not finite, or else if {@code textureWidth} or
      *                                  {@code textureHeight} is {@code 0} or less; nothing is drawn then
      */
-    void renderTexture(long id, ImageMode imageMode, int width, int height, int textureWidth, int textureHeight);
+    void renderTexture(long id, ImageMode imageMode, int width, int height, int textureWidth, int textureHeight,
+                       float rotation, Color tint);
 }

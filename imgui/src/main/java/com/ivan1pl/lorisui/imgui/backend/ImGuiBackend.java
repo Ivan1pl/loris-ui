@@ -8,15 +8,17 @@ import com.ivan1pl.lorisui.api.component.style.*;
 import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.api.screen.DeferredRelease;
+import com.ivan1pl.lorisui.imgui.backend.impl.ImageGeometry;
 import com.ivan1pl.lorisui.imgui.backend.impl.RgbaPixels;
-import com.ivan1pl.lorisui.imgui.backend.impl.TextureTiling;
 import com.ivan1pl.lorisui.imgui.impl.BackendAccess;
 import com.ivan1pl.lorisui.imgui.impl.PendingNavigationActions;
+import com.ivan1pl.lorisui.imgui.renderer.ImGuiColors;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
 import com.ivan1pl.lorisui.imgui.renderer.RendererProvider;
 import com.ivan1pl.lorisui.imgui.renderer.impl.*;
 import com.ivan1pl.lorisui.imgui.renderer.style.StyleApplier;
 import com.ivan1pl.lorisui.imgui.renderer.style.impl.*;
+import imgui.ImDrawList;
 import imgui.ImGui;
 
 import java.io.IOException;
@@ -552,18 +554,26 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
 
     @Override
     public void renderTexture(long id, ImageMode imageMode, int width, int height, int textureWidth,
-                              int textureHeight) {
-        switch (imageMode) {
-            case ImageMode.Repeat _ -> renderTextureRepeat(id, width, height, textureWidth, textureHeight);
-            case ImageMode.Fit _ -> renderTextureFit(id, width, height);
-            case ImageMode.SubImage subImage -> renderTextureSubImage(
-                    subImage, id, width, height, textureWidth, textureHeight);
-            case ImageMode.Sprite sprite -> renderTextureSprite(sprite, id, width, height, textureWidth, textureHeight);
-            case ImageMode.SpriteResize spriteResize -> renderTextureSpriteResize(
-                    spriteResize, id, width, height, textureWidth, textureHeight);
-            case ImageMode.SubImageResize subImageResize -> renderTextureSubImageResize(
-                    subImageResize, id, width, height, textureWidth, textureHeight);
+                              int textureHeight, float rotation, Color tint) {
+        if (!Float.isFinite(rotation)) {
+            throw new IllegalArgumentException("Rotation must be finite: " + rotation);
         }
+        if (textureWidth <= 0 || textureHeight <= 0) {
+            throw new IllegalArgumentException(
+                    "Texture size must be positive: " + textureWidth + " x " + textureHeight);
+        }
+        int color = tint == null ? ImGui.getColorU32(1f, 1f, 1f, 1f)
+                : ImGui.getColorU32(ImGuiColors.toLinear(tint.getR()), ImGuiColors.toLinear(tint.getG()),
+                        ImGuiColors.toLinear(tint.getB()), tint.getA());
+        ImDrawList drawList = ImGui.getWindowDrawList();
+        ImageGeometry.VisibleArea visibleArea = new ImageGeometry.VisibleArea(drawList.getClipRectMinX(),
+                drawList.getClipRectMinY(), drawList.getClipRectMaxX(), drawList.getClipRectMaxY());
+        ImageGeometry.forEachVisiblePiece(imageMode, ImGui.getCursorScreenPosX(), ImGui.getCursorScreenPosY(), width,
+                height, textureWidth, textureHeight, rotation, visibleArea,
+                piece -> drawList.addImageQuad(id, piece.x1(), piece.y1(), piece.x2(), piece.y2(), piece.x3(),
+                        piece.y3(), piece.x4(), piece.y4(), piece.u0(), piece.v0(), piece.u1(), piece.v0(),
+                        piece.u1(), piece.v1(), piece.u0(), piece.v1(), color));
+        ImGui.dummy(width, height);
     }
 
     private static String normalize(String resourcePath) {
@@ -637,143 +647,6 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
             deletions.add(() -> deleteTexture(texture));
         }
         DeferredRelease.runAll(deletions.toArray(new Runnable[0]));
-    }
-
-    private void renderTextureRepeat(long id, int width, int height, int textureWidth, int textureHeight) {
-        int[] columns = TextureTiling.spans(width, textureWidth);
-        int[] rows = TextureTiling.spans(height, textureHeight);
-        for (int rowHeight : rows) {
-            float v1 = (float) rowHeight / (float) textureHeight;
-            int x = 0;
-            for (int column = 0; column < columns.length; column++) {
-                int columnWidth = columns[column];
-                if (column > 0) {
-                    ImGui.sameLine(x, 0);
-                }
-                ImGui.image(id, columnWidth, rowHeight, 0f, 0f, (float) columnWidth / (float) textureWidth, v1);
-                x += columnWidth;
-            }
-        }
-    }
-
-    private void renderTextureFit(long id, int width, int height) {
-        ImGui.image(id, width, height, 0f, 0f, 1f, 1f);
-    }
-
-    private void renderTextureSubImage(ImageMode.SubImage subImage, long id, int width, int height, int textureWidth,
-                                       int textureHeight) {
-        ImGui.image(id, width, height,
-                (float) subImage.getFromX() / (float) textureWidth,
-                (float) subImage.getFromY() / (float) textureHeight,
-                (float) (subImage.getToX() + 1) / (float) textureWidth,
-                (float) (subImage.getToY() + 1) / (float) textureHeight);
-    }
-
-    private void renderTextureSprite(ImageMode.Sprite sprite, long id, int width, int height, int textureWidth,
-                                     int textureHeight) {
-        int columns = textureWidth / sprite.getSpriteWidth();
-        int row = (sprite.getSpriteIndex() - 1) / columns;
-        int column = sprite.getSpriteIndex() - 1 - row * columns;
-        float scaleX = 1f / ((float) textureWidth);
-        float scaleY = 1f / ((float) textureHeight);
-        float u0 = ((float) (column * sprite.getSpriteWidth())) * scaleX;
-        float v0 = ((float) (row * sprite.getSpriteHeight())) * scaleY;
-        float u1 = u0 + ((float) sprite.getSpriteWidth()) * scaleX;
-        float v1 = v0 + ((float) sprite.getSpriteHeight()) * scaleY;
-        ImGui.image(id, width, height, u0, v0, u1, v1);
-    }
-
-    private void renderTextureSpriteResize(ImageMode.SpriteResize spriteResize, long id, int width, int height,
-                                           int textureWidth, int textureHeight) {
-        int columns = textureWidth / spriteResize.getSpriteWidth();
-        int row = (spriteResize.getSpriteIndex() - 1) / columns;
-        int column = spriteResize.getSpriteIndex() - 1 - row * columns;
-        float scaleX = 1f / ((float) textureWidth);
-        float scaleY = 1f / ((float) textureHeight);
-        float u0 = ((float) (column * spriteResize.getSpriteWidth())) * scaleX;
-        float v0 = ((float) (row * spriteResize.getSpriteHeight())) * scaleY;
-        float u1 = u0 + ((float) spriteResize.getX1()) * scaleX;
-        float u2 = u1 + ((float) spriteResize.getX2()) * scaleX;
-        float u3 = u2 + ((float) spriteResize.getX3()) * scaleX;
-        float u4 = u0 + ((float) spriteResize.getX4()) * scaleX;
-        float u5 = u4 + ((float) spriteResize.getX5()) * scaleX;
-        float u6 = u5 + ((float) spriteResize.getX6()) * scaleX;
-        float u7 = u0 + ((float) spriteResize.getX7()) * scaleX;
-        float u8 = u7 + ((float) spriteResize.getX8()) * scaleX;
-        float u9 = u8 + ((float) spriteResize.getX9()) * scaleX;
-        float v1 = v0 + ((float) spriteResize.getY1()) * scaleY;
-        float v2 = v1 + ((float) spriteResize.getY2()) * scaleY;
-        float v3 = v2 + ((float) spriteResize.getY3()) * scaleY;
-        int middleWidth1 = width - spriteResize.getX1() - spriteResize.getX3();
-        int middleWidth2 = width - spriteResize.getX4() - spriteResize.getX6();
-        int middleWidth3 = width - spriteResize.getX7() - spriteResize.getX9();
-        int middleHeight = height - spriteResize.getY1() - spriteResize.getY3();
-        // row 1
-        ImGui.image(id, spriteResize.getX1(), spriteResize.getY1(), u0, v0, u1, v1);
-        ImGui.sameLine(spriteResize.getX1(), 0);
-        ImGui.image(id, middleWidth1, spriteResize.getY1(), u1, v0, u2, v1);
-        ImGui.sameLine(spriteResize.getX1() + middleWidth1, 0);
-        ImGui.image(id, spriteResize.getX3(), spriteResize.getY1(), u2, v0, u3, v1);
-        // row 2
-        ImGui.image(id, spriteResize.getX4(), middleHeight, u0, v1, u4, v2);
-        ImGui.sameLine(spriteResize.getX4(), 0);
-        ImGui.image(id, middleWidth2, middleHeight, u4, v1, u5, v2);
-        ImGui.sameLine(spriteResize.getX4() + middleWidth2, 0);
-        ImGui.image(id, spriteResize.getX6(), middleHeight, u5, v1, u6, v2);
-        // row 3
-        ImGui.image(id, spriteResize.getX7(), spriteResize.getY3(), u0, v2, u7, v3);
-        ImGui.sameLine(spriteResize.getX7(), 0);
-        ImGui.image(id, middleWidth3, spriteResize.getY3(), u7, v2, u8, v3);
-        ImGui.sameLine(spriteResize.getX7() + middleWidth3, 0);
-        ImGui.image(id, spriteResize.getX9(), spriteResize.getY3(), u8, v2, u9, v3);
-    }
-
-    private void renderTextureSubImageResize(ImageMode.SubImageResize subImageResize, long id, int width, int height,
-                                             int textureWidth, int textureHeight) {
-        float u0 = (float) subImageResize.getFromX() / (float) textureWidth;
-        float v0 = (float) subImageResize.getFromY() / (float) textureHeight;
-        float u1 = (float) (subImageResize.getFromX() + subImageResize.getX1()) / (float) textureWidth;
-        float u2 = (float) (subImageResize.getFromX() + subImageResize.getX1() +
-                subImageResize.getX2()) / (float) textureWidth;
-        float u3 = (float) (subImageResize.getFromX() + subImageResize.getX1() + subImageResize.getX2() +
-                subImageResize.getX3()) / (float) textureWidth;
-        float u4 = (float) (subImageResize.getFromX() + subImageResize.getX4()) / (float) textureWidth;
-        float u5 = (float) (subImageResize.getFromX() + subImageResize.getX4() + subImageResize.getX5()) /
-                (float) textureWidth;
-        float u6 = (float) (subImageResize.getFromX() + subImageResize.getX4() + subImageResize.getX5() +
-                subImageResize.getX6()) / textureWidth;
-        float u7 = (float) (subImageResize.getFromX() + subImageResize.getX7()) / (float) textureWidth;
-        float u8 = (float) (subImageResize.getFromX() + subImageResize.getX7() + subImageResize.getX8()) /
-                (float) textureWidth;
-        float u9 = (float) (subImageResize.getFromX() + subImageResize.getX7() + subImageResize.getX8() +
-                subImageResize.getX9()) / (float) textureWidth;
-        float v1 = (float) (subImageResize.getFromY() + subImageResize.getY1()) / (float) textureHeight;
-        float v2 = (float) (subImageResize.getFromY() + subImageResize.getY1() + subImageResize.getY2()) /
-                (float) textureHeight;
-        float v3 = (float) (subImageResize.getFromY() + subImageResize.getY1() + subImageResize.getY2() +
-                subImageResize.getY3()) / (float) textureHeight;
-        int middleWidth1 = width - subImageResize.getX1() - subImageResize.getX3();
-        int middleWidth2 = width - subImageResize.getX4() - subImageResize.getX6();
-        int middleWidth3 = width - subImageResize.getX7() - subImageResize.getX9();
-        int middleHeight = height - subImageResize.getY1() - subImageResize.getY3();
-        // row 1
-        ImGui.image(id, subImageResize.getX1(), subImageResize.getY1(), u0, v0, u1, v1);
-        ImGui.sameLine(subImageResize.getX1(), 0);
-        ImGui.image(id, middleWidth1, subImageResize.getY1(), u1, v0, u2, v1);
-        ImGui.sameLine(subImageResize.getX1() + middleWidth1, 0);
-        ImGui.image(id, subImageResize.getX3(), subImageResize.getY1(), u2, v0, u3, v1);
-        // row 2
-        ImGui.image(id, subImageResize.getX4(), middleHeight, u0, v1, u4, v2);
-        ImGui.sameLine(subImageResize.getX4(), 0);
-        ImGui.image(id, middleWidth2, middleHeight, u4, v1, u5, v2);
-        ImGui.sameLine(subImageResize.getX4() + middleWidth2, 0);
-        ImGui.image(id, subImageResize.getX6(), middleHeight, u5, v1, u6, v2);
-        // row 3
-        ImGui.image(id, subImageResize.getX7(), subImageResize.getY3(), u0, v2, u7, v3);
-        ImGui.sameLine(subImageResize.getX7(), 0);
-        ImGui.image(id, middleWidth3, subImageResize.getY3(), u7, v2, u8, v3);
-        ImGui.sameLine(subImageResize.getX7() + middleWidth3, 0);
-        ImGui.image(id, subImageResize.getX9(), subImageResize.getY3(), u8, v2, u9, v3);
     }
 
     private record MaskedTextureKey(String path, Color maskedR, Color maskedG, Color maskedB) {}

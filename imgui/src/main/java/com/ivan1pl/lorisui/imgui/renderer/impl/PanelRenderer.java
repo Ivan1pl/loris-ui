@@ -369,8 +369,9 @@ public class PanelRenderer extends Renderer<Panel> {
             ImGui.setCursorPos(posX, posY);
             ImGui.beginChild(id + "_layer_" + i, 0, 0, CHILD_FLAGS_LAYER,
                     FLAGS_LAYER | WindowInputFlags.of(enableInput, layerIgnoresMouseInput));
-            // A text's outline and shadow reach out of its layer, up to the edge of the panel's content
-            boolean widensClipArea = c instanceof Text;
+            // A text's outline and shadow and the corners of a turned image reach out of its layer, up to the edge of
+            // the panel's content
+            boolean widensClipArea = c instanceof Text || c instanceof Image;
             ImDrawList layerDrawList = ImGui.getWindowDrawList();
             if (widensClipArea) {
                 ImGui.pushClipRect(contentDrawList.getClipRectMinX(), contentDrawList.getClipRectMinY(),

@@ -2,6 +2,7 @@ package com.ivan1pl.lorisui.imgui.backend;
 
 import com.ivan1pl.lorisui.api.component.Canvas;
 import com.ivan1pl.lorisui.api.component.Component;
+import com.ivan1pl.lorisui.api.component.ImageMode;
 import com.ivan1pl.lorisui.api.core.Color;
 import com.ivan1pl.lorisui.api.resolver.BundleKeyResolver;
 import com.ivan1pl.lorisui.imgui.renderer.Renderer;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -377,6 +379,60 @@ class ImGuiBackendTextureTest {
         Assertions.assertEquals(List.of(), backend.deleted);
     }
 
+    @Test
+    void shouldRejectRotationThatIsNotFiniteBeforeDrawing() {
+        for (float rotation : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            IllegalArgumentException thrown = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> backend.renderTexture(1L, ImageMode.fit(), 10, 10, 16, 16, rotation, null));
+
+            Assertions.assertEquals("Rotation must be finite: " + rotation, thrown.getMessage());
+        }
+    }
+
+    @Test
+    void shouldRejectTextureSizeThatIsNotPositiveInEveryImageModeBeforeDrawing() {
+        List<ImageMode> imageModes = List.of(ImageMode.repeat(), ImageMode.fit(), ImageMode.subImage(0, 0, 7, 7),
+                ImageMode.sprite(8, 8, 1), ImageMode.spriteResize(8, 8, 1, 2, 4, 2, 2, 4, 2, 2, 4, 2, 2, 4, 2),
+                ImageMode.subImageResize(0, 0, 2, 4, 2, 2, 4, 2, 2, 4, 2, 2, 4, 2));
+
+        for (ImageMode imageMode : imageModes) {
+            for (int size : new int[] {0, -1}) {
+                IllegalArgumentException width = Assertions.assertThrows(IllegalArgumentException.class,
+                        () -> backend.renderTexture(1L, imageMode, 10, 10, size, 16, 0f, null));
+                IllegalArgumentException height = Assertions.assertThrows(IllegalArgumentException.class,
+                        () -> backend.renderTexture(1L, imageMode, 10, 10, 16, size, 0f, null));
+
+                Assertions.assertEquals("Texture size must be positive: " + size + " x 16", width.getMessage());
+                Assertions.assertEquals("Texture size must be positive: 16 x " + size, height.getMessage());
+            }
+        }
+    }
+
+    @Test
+    void shouldCheckRotationThenTextureSize() {
+        IllegalArgumentException thrown = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> backend.renderTexture(1L, ImageMode.fit(), 10, 10, 0, 0, Float.NaN, null));
+
+        Assertions.assertEquals("Rotation must be finite: NaN", thrown.getMessage());
+    }
+
+    @Test
+    void shouldDrawTextureWithoutRotationAndTintByDefault() {
+        List<List<Object>> drawn = new ArrayList<>();
+        ImGuiBackend drawingBackend = new RecordingBackend() {
+            @Override
+            public void renderTexture(long id, ImageMode imageMode, int width, int height, int textureWidth,
+                                      int textureHeight, float rotation, Color tint) {
+                drawn.add(Arrays.asList(id, imageMode, width, height, textureWidth, textureHeight, rotation, tint));
+            }
+        };
+        ImageMode imageMode = ImageMode.fit();
+
+        drawingBackend.renderTexture(1L, imageMode, 2, 3, 4, 5);
+
+        Assertions.assertEquals(List.of(Arrays.asList(1L, imageMode, 2, 3, 4, 5, 0f, null)), drawn);
+    }
+
     private void load(Color mask) {
         try {
             backend.loadTexture("x.png", mask, null, null);
@@ -389,7 +445,7 @@ class ImGuiBackendTextureTest {
         backend.render(100, 100, List.of(drawn), (key, _) -> key);
     }
 
-    private static final class RecordingBackend extends ImGuiBackend {
+    private static class RecordingBackend extends ImGuiBackend {
         private final List<TextureData> created = new ArrayList<>();
         private final List<String> createdPaths = new ArrayList<>();
         private final List<TextureData> deleted = new ArrayList<>();

@@ -38,6 +38,7 @@ public class ExampleFocusScreen extends LorisScreen {
     private final Button backButton;
     private final Button scrollScreenButton;
     private final Button lineScreenButton;
+    private final Button imageScreenButton;
     private final Button closeButton;
     private final Button focusNumberButton;
     private final Button focusNumberDelayedButton;
@@ -62,10 +63,11 @@ public class ExampleFocusScreen extends LorisScreen {
     private long numberRequestDeadline;
 
     public ExampleFocusScreen(Font font, Runnable backAction, Runnable scrollScreenAction,
-                              Runnable lineScreenAction) {
+                              Runnable lineScreenAction, Runnable imageScreenAction) {
         Objects.requireNonNull(backAction, "backAction");
         Objects.requireNonNull(scrollScreenAction, "scrollScreenAction");
         Objects.requireNonNull(lineScreenAction, "lineScreenAction");
+        Objects.requireNonNull(imageScreenAction, "imageScreenAction");
         this.textInput = TextInput.builder()
                 .width(180)
                 .font(font)
@@ -139,6 +141,8 @@ public class ExampleFocusScreen extends LorisScreen {
         this.scrollScreenButton = createTextButton("scroll_screen", 90, "global.scrollScreen", scrollScreenAction,
                 font);
         this.lineScreenButton = createTextButton("line_screen", 90, "global.lineScreen", lineScreenAction, font);
+        this.imageScreenButton = createTextButton("image_screen", 90, "global.imageScreen", imageScreenAction,
+                font);
         this.closeButton = createTextButton("close_modal", 90, "global.closeModal", () -> modalOpen = false, font);
         this.focusNumberButton = createTextButton("focus_number", 180, "global.focusNumber",
                 () -> numberInput.setRequestsFocus(true), font);
@@ -161,6 +165,7 @@ public class ExampleFocusScreen extends LorisScreen {
                 new FocusTarget("back", backButton),
                 new FocusTarget("scroll", scrollScreenButton),
                 new FocusTarget("lines", lineScreenButton),
+                new FocusTarget("image", imageScreenButton),
                 new FocusTarget("close", closeButton),
                 new FocusTarget("focus number", focusNumberButton),
                 new FocusTarget("focus number delayed", focusNumberDelayedButton),
@@ -233,6 +238,10 @@ public class ExampleFocusScreen extends LorisScreen {
                                 .width(10)
                                 .build())
                         .addContent(lineScreenButton)
+                        .addContent(Spacer.builder()
+                                .width(10)
+                                .build())
+                        .addContent(imageScreenButton)
                         .build())
                 .addContent(Spacer.builder()
                         .height(10)

@@ -14,6 +14,7 @@ public final class ExampleSettings {
     public static final String FOCUS_SCREEN_NAME = "focus";
     public static final String SCROLL_SCREEN_NAME = "scroll";
     public static final String LINE_SCREEN_NAME = "line";
+    public static final String IMAGE_SCREEN_NAME = "image";
 
     private ExampleSettings() {}
 }

@@ -2,6 +2,7 @@ package com.ivan1pl.lorisui.example.jme3;
 
 import com.ivan1pl.lorisui.api.font.Font;
 import com.ivan1pl.lorisui.example.shared.ExampleFocusScreen;
+import com.ivan1pl.lorisui.example.shared.ExampleImageScreen;
 import com.ivan1pl.lorisui.example.shared.ExampleLineScreen;
 import com.ivan1pl.lorisui.example.shared.ExampleScreen;
 import com.ivan1pl.lorisui.example.shared.ExampleScrollScreen;
@@ -39,15 +40,19 @@ public class LorisJme3Example extends SimpleApplication {
         ExampleFocusScreen focusScreen = new ExampleFocusScreen(font,
                 () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.SCREEN_NAME),
                 () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.SCROLL_SCREEN_NAME),
-                () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.LINE_SCREEN_NAME));
+                () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.LINE_SCREEN_NAME),
+                () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.IMAGE_SCREEN_NAME));
         ExampleScrollScreen scrollScreen = new ExampleScrollScreen(font,
                 () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.FOCUS_SCREEN_NAME));
         ExampleLineScreen lineScreen = new ExampleLineScreen(font,
+                () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.FOCUS_SCREEN_NAME));
+        ExampleImageScreen imageScreen = new ExampleImageScreen(font,
                 () -> imGuiJmeDisplay.setCurrentScreen(ExampleSettings.FOCUS_SCREEN_NAME));
         imGuiJmeDisplay.addScreen(ExampleSettings.SCREEN_NAME, exampleScreen);
         imGuiJmeDisplay.addScreen(ExampleSettings.FOCUS_SCREEN_NAME, focusScreen);
         imGuiJmeDisplay.addScreen(ExampleSettings.SCROLL_SCREEN_NAME, scrollScreen);
         imGuiJmeDisplay.addScreen(ExampleSettings.LINE_SCREEN_NAME, lineScreen);
+        imGuiJmeDisplay.addScreen(ExampleSettings.IMAGE_SCREEN_NAME, imageScreen);
         imGuiJmeDisplay.setCurrentScreen(ExampleSettings.SCREEN_NAME);
         guiViewPort.addProcessor(imGuiJmeDisplay);
 

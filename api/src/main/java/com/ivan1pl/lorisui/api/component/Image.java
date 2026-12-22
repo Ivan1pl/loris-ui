@@ -3,11 +3,16 @@ package com.ivan1pl.lorisui.api.component;
 import com.ivan1pl.lorisui.api.core.Color;
 
 import java.util.Objects;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
- * A component that draws an image into an area of a fixed size, mapped onto that area as described by its
- * {@link ImageMode} and optionally recolored by mask colors.
+ * A component that draws an image as a picture of a fixed size, mapped onto it as described by its
+ * {@link ImageMode} and optionally recolored by mask colors, tinted and rotated.
+ * <p>
+ * The component occupies an area of its offset plus the size of the picture, with the picture in the bottom-right
+ * part (see {@link Builder#offset(int, int)}). A rotated picture may be drawn outside that area, as described for
+ * {@link Builder#rotation(float)}.
  * <p>
  * The image is given by a resource path: a class-path resource name, where a leading {@code /} is optional. On the
  * module path the resource must be outside any Java package of a named module, or in a package that the application
@@ -24,9 +29,14 @@ public class Image implements Component {
     private final Supplier<Color> redColor;
     private final Supplier<Color> greenColor;
     private final Supplier<Color> blueColor;
+    private final Supplier<Float> rotation;
+    private final Supplier<Color> tint;
+    private final IntSupplier offsetX;
+    private final IntSupplier offsetY;
 
     private Image(int width, int height, Supplier<String> image, Supplier<ImageMode> imageMode,
-                  Supplier<Color> redColor, Supplier<Color> greenColor, Supplier<Color> blueColor) {
+                  Supplier<Color> redColor, Supplier<Color> greenColor, Supplier<Color> blueColor,
+                  Supplier<Float> rotation, Supplier<Color> tint, IntSupplier offsetX, IntSupplier offsetY) {
         this.width = width;
         this.height = height;
         this.image = image;
@@ -34,10 +44,14 @@ public class Image implements Component {
         this.redColor = redColor;
         this.greenColor = greenColor;
         this.blueColor = blueColor;
+        this.rotation = rotation;
+        this.tint = tint;
+        this.offsetX = offsetX;
+        this.offsetY = offsetY;
     }
 
     /**
-     * Returns the width of the image area.
+     * Returns the width of the picture, without the offset (see {@link Builder#offset(int, int)}).
      *
      * @return the width in pixels
      */
@@ -46,7 +60,7 @@ public class Image implements Component {
     }
 
     /**
-     * Returns the height of the image area.
+     * Returns the height of the picture, without the offset (see {@link Builder#offset(int, int)}).
      *
      * @return the height in pixels
      */
@@ -100,6 +114,63 @@ public class Image implements Component {
     }
 
     /**
+     * Returns the rotation of the picture, evaluated on each call.
+     *
+     * @return the angle in degrees, positive clockwise; always finite
+     * @throws IllegalArgumentException if the supplied angle is not finite
+     */
+    public float getRotation() {
+        float degrees = rotation.get();
+        requireRotation(degrees);
+        return degrees;
+    }
+
+    /**
+     * Returns the color the picture is tinted with, evaluated on each call.
+     *
+     * @return the tint color, or {@code null} for no tint
+     */
+    public Color getTint() {
+        return tint.get();
+    }
+
+    /**
+     * Returns the distance by which the picture is moved right, evaluated on each call.
+     *
+     * @return the horizontal offset in pixels; never negative
+     * @throws IllegalArgumentException if the supplied offset is negative
+     */
+    public int getOffsetX() {
+        int x = offsetX.getAsInt();
+        requireNonNegative(x, "Horizontal");
+        return x;
+    }
+
+    /**
+     * Returns the distance by which the picture is moved down, evaluated on each call.
+     *
+     * @return the vertical offset in pixels; never negative
+     * @throws IllegalArgumentException if the supplied offset is negative
+     */
+    public int getOffsetY() {
+        int y = offsetY.getAsInt();
+        requireNonNegative(y, "Vertical");
+        return y;
+    }
+
+    private static void requireRotation(float degrees) {
+        if (!Float.isFinite(degrees)) {
+            throw new IllegalArgumentException("Rotation must be finite: " + degrees);
+        }
+    }
+
+    private static void requireNonNegative(int offset, String axis) {
+        if (offset < 0) {
+            throw new IllegalArgumentException(axis + " offset must not be negative: " + offset);
+        }
+    }
+
+    /**
      * Creates a builder for an image component.
      *
      * @return a new builder
@@ -112,7 +183,8 @@ public class Image implements Component {
      * Builder for {@link Image}, obtained from {@link Image#builder()}.
      * <p>
      * {@code image(...)} is required: {@link #build()} throws {@link NullPointerException} if it was never called.
-     * The size defaults to 0 by 0 pixels, and by default the image is drawn in its own colors, without a mask.
+     * The size defaults to 0 by 0 pixels, and by default the image is drawn in its own colors, without a mask or a
+     * tint, not rotated and with an offset of 0, 0.
      */
     public static class Builder {
         private int width;
@@ -122,11 +194,15 @@ public class Image implements Component {
         private Supplier<Color> redColor = () -> null;
         private Supplier<Color> greenColor = () -> null;
         private Supplier<Color> blueColor = () -> null;
+        private Supplier<Float> rotation = () -> 0f;
+        private Supplier<Color> tint = () -> null;
+        private IntSupplier offsetX = () -> 0;
+        private IntSupplier offsetY = () -> 0;
 
         private Builder() {}
 
         /**
-         * Sets the size of the image area.
+         * Sets the size of the picture.
          *
          * @param width  the width in pixels
          * @param height the height in pixels
@@ -171,6 +247,9 @@ public class Image implements Component {
         /**
          * Sets fixed mask colors that recolor the image: each pixel becomes a blend of the three mask colors weighted
          * by the pixel's red, green and blue intensities, as computed by {@link Color#mask}.
+         * <p>
+         * A mask replaces color channels and is slow to change; to darken, color or fade the picture in a way that is
+         * cheap to change, use {@link #tint(Color)}.
          *
          * @param redColor   color weighted by the red channel, or {@code null} to keep the pixel's own color
          * @param greenColor color weighted by the green channel, or {@code null} to keep the pixel's own color
@@ -205,6 +284,103 @@ public class Image implements Component {
         }
 
         /**
+         * Sets a fixed rotation of the picture around its center. Defaults to 0. Any finite angle is allowed, and
+         * angles that differ by whole turns look the same.
+         * <p>
+         * The rotation does not change the layout, the area that takes the mouse or the order in which components are
+         * drawn: the corners of a rotated picture may be drawn over neighboring components, and components drawn later
+         * can cover them. The edges of a rotated picture are not smoothed.
+         * <p>
+         * Corners are cut off at the edge of the content area of the enclosing panel, which lies inside the panel's
+         * padding. {@link #offset(int, int)} makes room for them on the left and top. A corner may disappear once the
+         * whole area that the image occupies is out of view.
+         *
+         * @param degrees the angle in degrees, positive clockwise; must be finite
+         * @return this builder
+         * @throws IllegalArgumentException if {@code degrees} is not finite
+         */
+        public Builder rotation(float degrees) {
+            requireRotation(degrees);
+            return rotation(() -> degrees);
+        }
+
+        /**
+         * Sets a dynamic rotation of the picture, as described for {@link #rotation(float)}, evaluated each time the
+         * image is drawn.
+         *
+         * @param rotation supplies the angle in degrees, positive clockwise; must not be null and must not return
+         *                 {@code null} or a value that is not finite
+         * @return this builder
+         * @throws NullPointerException if {@code rotation} is {@code null}
+         */
+        public Builder rotation(Supplier<Float> rotation) {
+            this.rotation = Objects.requireNonNull(rotation, "rotation");
+            return this;
+        }
+
+        /**
+         * Sets a fixed tint: the colors of the picture are multiplied by the tint color, and the alpha of the tint
+         * fades the picture. Opaque white changes nothing. Defaults to no tint.
+         * <p>
+         * A tint is applied after a {@link #mask(Color, Color, Color) mask} and, unlike a mask, is cheap to change on
+         * every draw.
+         *
+         * @param tint the tint color, or {@code null} for no tint
+         * @return this builder
+         */
+        public Builder tint(Color tint) {
+            return tint(() -> tint);
+        }
+
+        /**
+         * Sets a dynamic tint, as described for {@link #tint(Color)}, evaluated each time the image is drawn.
+         *
+         * @param tint supplies the tint color, or {@code null} for no tint; must not be null
+         * @return this builder
+         * @throws NullPointerException if {@code tint} is {@code null}
+         */
+        public Builder tint(Supplier<Color> tint) {
+            this.tint = Objects.requireNonNull(tint, "tint");
+            return this;
+        }
+
+        /**
+         * Sets a fixed offset: the picture is drawn {@code x} pixels further right and {@code y} pixels further down,
+         * and the image takes up offset plus picture size in the layout. Defaults to 0, 0. Both values are checked
+         * before either is stored.
+         * <p>
+         * The offset works with and without rotation. The free space it leaves belongs to the image and takes the mouse
+         * like the picture does.
+         *
+         * @param x the horizontal offset in pixels; must not be negative
+         * @param y the vertical offset in pixels; must not be negative
+         * @return this builder
+         * @throws IllegalArgumentException if {@code x} or {@code y} is negative; {@code x} is checked first
+         */
+        public Builder offset(int x, int y) {
+            requireNonNegative(x, "Horizontal");
+            requireNonNegative(y, "Vertical");
+            return offset(() -> x, () -> y);
+        }
+
+        /**
+         * Sets a dynamic offset, as described for {@link #offset(int, int)}, from suppliers evaluated each time the
+         * image is drawn.
+         *
+         * @param x supplies the horizontal offset in pixels; must not be null and must not return a negative value
+         * @param y supplies the vertical offset in pixels; must not be null and must not return a negative value
+         * @return this builder
+         * @throws NullPointerException if {@code x} or {@code y} is {@code null}; {@code x} is checked first
+         */
+        public Builder offset(IntSupplier x, IntSupplier y) {
+            Objects.requireNonNull(x, "x");
+            Objects.requireNonNull(y, "y");
+            this.offsetX = x;
+            this.offsetY = y;
+            return this;
+        }
+
+        /**
          * Builds the image component.
          *
          * @return a new {@link Image}
@@ -212,7 +388,8 @@ public class Image implements Component {
          */
         public Image build() {
             return new Image(width, height, Objects.requireNonNull(image, "image"),
-                    Objects.requireNonNull(imageMode, "imageMode"), redColor, greenColor, blueColor);
+                    Objects.requireNonNull(imageMode, "imageMode"), redColor, greenColor, blueColor, rotation, tint,
+                    offsetX, offsetY);
         }
     }
 }
