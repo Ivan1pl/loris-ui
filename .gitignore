@@ -1,4 +1,5 @@
 /.maister/tasks/
+/.maister/standard-candidates/
 .gradle
 /build/
 /*/build/
