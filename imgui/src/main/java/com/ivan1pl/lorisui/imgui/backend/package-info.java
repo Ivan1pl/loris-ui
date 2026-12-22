@@ -11,8 +11,8 @@
  * drawn by registering their renderers and style appliers on the backend, which also replaces built-in ones (see
  * {@code ImGuiBackend}).
  *
- * <p>Each backend owns the textures it loads: it returns the same texture for the same image resource and masks, and
- * releases all of them when {@link com.ivan1pl.lorisui.imgui.backend.ImGuiBackend#unloadTextures() unloadTextures} is
+ * <p>Each backend owns the textures it loads: it returns the same texture for the same image resource, and releases
+ * all of them when {@link com.ivan1pl.lorisui.imgui.backend.ImGuiBackend#unloadTextures() unloadTextures} is
  * called, which is not allowed while a frame is being drawn. A custom subclass of {@code ImGuiBackend}, which
  * implements creating and deleting textures, for example to load textures differently on OpenGL, pairs with the GL3
  * or GLES3 renderers, because its textures must be texture names of the renderer's OpenGL or OpenGL ES context.

@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,18 +46,23 @@ import java.util.Set;
  * {@link RendererProvider}, so registrations also apply to child components.
  *
  * <p><b>Textures.</b> Renderers draw images with {@link #loadTexture(String)} and {@link #renderTexture}. Each backend
- * owns the textures it loads and returns the same texture for the same image resource and masks until
- * {@link #unloadTextures} releases them all; textures requested afterwards are loaded again. Textures cannot be
- * unloaded while a frame is being drawn, for example from a component callback. {@link ImageMode.Repeat} images are
- * drawn as a grid of texture tiles, cut at the right and bottom edges, so textures need no repeating wrap mode.
+ * owns the textures it loads and returns the same texture for the same image resource until {@link #unloadTextures}
+ * releases them all; textures requested afterwards are loaded again. Textures cannot be unloaded while a frame is being
+ * drawn, for example from a component callback. {@link ImageMode.Repeat} images are drawn as a grid of texture tiles,
+ * cut at the right and bottom edges, so textures need no repeating wrap mode.
+ *
+ * <p>An image recolored with masks, loaded with {@link #loadTexture(String, Color, Color, Color)}, has one texture per
+ * combination of masks. The backend keeps every such texture that is being drawn and a limited number of those that
+ * are not, so masks that change over time do not use more and more memory: at the start of a frame it releases the
+ * ones drawn the longest ago beyond that number. A released texture is loaded again when it is next requested.
  *
  * <p>Each backend also keeps one texture per {@link Canvas} it draws, loaded with {@link #loadTexture(Canvas)}. The
  * texture follows the canvas's changed pixels, and it is released by {@link #unloadTextures}, or at the start of a
  * frame when the canvas was not drawn in the previous frame; a canvas drawn again afterwards gets a new texture with
- * the whole image. Canvas textures treat each outermost call of {@link #render} as one frame: a second outermost call
- * in the same frame releases the texture of every canvas that the first call drew, so each frame should draw the UI
- * with one outermost call. A subclass that overrides {@link #render} must call {@code super.render}, or canvas
- * textures are never released before the textures are unloaded.
+ * the whole image. Canvas and recolored textures treat each outermost call of {@link #render} as one frame: a second
+ * outermost call in the same frame releases the texture of every canvas that the first call drew, so each frame should
+ * draw the UI with one outermost call. A subclass that overrides {@link #render} must call {@code super.render}, or
+ * these textures are never released before the textures are unloaded.
  *
  * <p><b>Backends and renderers.</b> Each backend matches the graphics API of a renderer variant:
  * {@link ImGuiOpenGlBackend} is used with {@link com.ivan1pl.lorisui.imgui.ImGuiSdlGl3Renderer} and
@@ -82,21 +88,26 @@ import java.util.Set;
  * <p>The backend is used on the host's UI thread only.
  */
 public abstract class ImGuiBackend implements Backend, RendererProvider {
-    private static final Object NO_COLOR_KEY = new Object();
+    private static final int MAX_IDLE_MASKED_TEXTURES = 32;
     private static final float MIN_DISPLAY_SCALE = 0.25f;
     private static final float MAX_DISPLAY_SCALE = 4f;
 
     private final Map<Class<? extends Component>, Renderer<?>> renderers;
     private final Map<Class<? extends Style>, StyleApplier<?>> styleAppliers;
-    // Keyed by path, then by the red, green and blue masks, so that a lookup allocates no key object. A path with a
-    // leading '/' is an alias that shares the nested map of its normalized path.
-    private final Map<String, Map<Object, Map<Object, Map<Object, TextureData>>>> textures = new HashMap<>();
+    // Results of the superclass walks, cleared by every registration
+    private final Map<Class<?>, Renderer<?>> resolvedRenderers = new HashMap<>();
+    private final Map<Class<?>, StyleApplier<?>> resolvedStyleAppliers = new HashMap<>();
+    // Unmasked images. A path with a leading '/' is an alias that shares the texture of its normalized path.
+    private final Map<String, TextureData> textures = new HashMap<>();
+    // In access order, so the textures drawn the longest ago come first
+    private final Map<MaskedTextureKey, MaskedTexture> maskedTextures = new LinkedHashMap<>(16, 0.75f, true);
     private final Map<Canvas, CanvasTexture> canvasTextures = new IdentityHashMap<>();
     private final Set<Canvas> drawnCanvases = Collections.newSetFromMap(new IdentityHashMap<>());
     private final PendingNavigationActions pendingNavigationActions = new PendingNavigationActions();
     // Reused for every canvas upload: grown to the largest one, never shrunk, dropped by unloadTextures().
     private ByteBuffer canvasPixels;
     private boolean drawing;
+    private long frame;
     private float displayScale = 1f;
     private ActivationKey activationKey = ActivationKey.ENTER;
     private boolean keyboardNavigationEnabled = true;
@@ -160,6 +171,7 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
             throw new IllegalArgumentException("Cannot register a renderer for interface: " + componentClass);
         }
         renderers.put(componentClass, renderer);
+        resolvedRenderers.clear();
     }
 
     /**
@@ -188,6 +200,7 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
             throw new IllegalArgumentException("Cannot register a style applier for interface: " + styleClass);
         }
         styleAppliers.put(styleClass, styleApplier);
+        resolvedStyleAppliers.clear();
     }
 
     /**
@@ -203,16 +216,13 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
     @Override
     public final <ComponentType extends Component> Renderer<? super ComponentType> getRenderer(
             ComponentType component) {
-        Class<?> componentClass = component.getClass();
-        do {
-            @SuppressWarnings("unchecked")
-            Renderer<? super ComponentType> renderer = (Renderer<? super ComponentType>) renderers.get(componentClass);
-            if (renderer != null) {
-                return renderer;
-            }
-            componentClass = componentClass.getSuperclass();
-        } while (componentClass != null);
-        throw new IllegalStateException("Missing renderer for class: " + component.getClass());
+        @SuppressWarnings("unchecked")
+        Renderer<? super ComponentType> renderer = (Renderer<? super ComponentType>) findForNearestClass(
+                component.getClass(), renderers, resolvedRenderers);
+        if (renderer == null) {
+            throw new IllegalStateException("Missing renderer for class: " + component.getClass());
+        }
+        return renderer;
     }
 
     /**
@@ -227,17 +237,13 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
      */
     @Override
     public final <StyleType extends Style> StyleApplier<? super StyleType> getStyleApplier(StyleType style) {
-        Class<?> styleClass = style.getClass();
-        do {
-            @SuppressWarnings("unchecked")
-            StyleApplier<? super StyleType> styleApplier =
-                    (StyleApplier<? super StyleType>) styleAppliers.get(styleClass);
-            if (styleApplier != null) {
-                return styleApplier;
-            }
-            styleClass = styleClass.getSuperclass();
-        } while (styleClass != null);
-        throw new IllegalStateException("Missing style applier for class: " + style.getClass());
+        @SuppressWarnings("unchecked")
+        StyleApplier<? super StyleType> styleApplier = (StyleApplier<? super StyleType>) findForNearestClass(
+                style.getClass(), styleAppliers, resolvedStyleAppliers);
+        if (styleApplier == null) {
+            throw new IllegalStateException("Missing style applier for class: " + style.getClass());
+        }
+        return styleApplier;
     }
 
     /**
@@ -246,23 +252,25 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
      * open, with the window's graphics context ready as for {@link #unloadTextures()}.
      *
      * <p>An outermost call, one not made while this backend is already drawing, first releases the textures of the
-     * canvases that were not drawn since the previous outermost call, as described in the class documentation. Each
-     * frame should draw the UI with one outermost call. A nested call releases nothing.
+     * canvases that were not drawn since the previous outermost call, and surplus textures of recolored images, as
+     * described in the class documentation. Each frame should draw the UI with one outermost call. A nested call
+     * releases nothing.
      *
      * @param w                 screen width in UI pixels
      * @param h                 screen height in UI pixels
      * @param components        components to draw; must not be null and is not modified
      * @param bundleKeyResolver resolver for localized text; must not be null
      * @throws IllegalStateException if there is no renderer or style applier for a component or style being drawn
-     * @throws RuntimeException      the first failure of releasing a canvas texture, after all other unused canvas
-     *                               textures have been released and before anything is drawn; failures of later
+     * @throws RuntimeException      the first failure of releasing an unused texture, after all other textures due for
+     *                               release have been released and before anything is drawn; failures of later
      *                               textures are added to it as suppressed exceptions
      */
     @Override
     public void render(int w, int h, List<Component> components, BundleKeyResolver bundleKeyResolver) {
         boolean wasDrawing = drawing;
         if (!wasDrawing) {
-            releaseUndrawnCanvasTextures();
+            releaseUnusedTextures();
+            frame++;
         }
         drawing = true;
         try {
@@ -371,30 +379,36 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
 
     @Override
     public final TextureData loadTexture(String resourcePath) throws IOException {
-        return loadTexture(resourcePath, null, null, null);
+        Objects.requireNonNull(resourcePath, "resourcePath");
+        TextureData texture = textures.get(resourcePath);
+        if (texture == null) {
+            String normalizedPath = normalize(resourcePath);
+            texture = textures.get(normalizedPath);
+            if (texture == null) {
+                texture = createTexture(normalizedPath, null, null, null);
+                textures.put(normalizedPath, texture);
+            }
+            textures.put(resourcePath, texture);
+        }
+        return texture;
     }
 
     @Override
     public final TextureData loadTexture(String resourcePath, Color maskedR, Color maskedG, Color maskedB)
             throws IOException {
+        if (maskedR == null && maskedG == null && maskedB == null) {
+            return loadTexture(resourcePath);
+        }
         Objects.requireNonNull(resourcePath, "resourcePath");
-        Map<Object, Map<Object, Map<Object, TextureData>>> byRed = textures.get(resourcePath);
-        if (byRed == null) {
-            byRed = textures.computeIfAbsent(normalize(resourcePath), _ -> new HashMap<>());
-            textures.put(resourcePath, byRed);
+        String normalizedPath = normalize(resourcePath);
+        MaskedTextureKey key = new MaskedTextureKey(normalizedPath, maskedR, maskedG, maskedB);
+        MaskedTexture maskedTexture = maskedTextures.get(key);
+        if (maskedTexture == null) {
+            maskedTexture = new MaskedTexture(createTexture(normalizedPath, maskedR, maskedG, maskedB));
+            maskedTextures.put(key, maskedTexture);
         }
-        Map<Object, Map<Object, TextureData>> byGreen = byRed.get(maskKey(maskedR));
-        Map<Object, TextureData> byBlue = byGreen == null ? null : byGreen.get(maskKey(maskedG));
-        TextureData texture = byBlue == null ? null : byBlue.get(maskKey(maskedB));
-        if (texture != null) {
-            return texture;
-        }
-
-        texture = createTexture(normalize(resourcePath), maskedR, maskedG, maskedB);
-        byRed.computeIfAbsent(maskKey(maskedR), _ -> new HashMap<>())
-                .computeIfAbsent(maskKey(maskedG), _ -> new HashMap<>())
-                .put(maskKey(maskedB), texture);
-        return texture;
+        maskedTexture.lastFrame = frame;
+        return maskedTexture.texture;
     }
 
     @Override
@@ -444,17 +458,15 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
             throw new IllegalStateException("Cannot unload textures while a frame is being drawn");
         }
         Set<TextureData> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Map<Object, Map<Object, Map<Object, TextureData>>> byRed : textures.values()) {
-            for (Map<Object, Map<Object, TextureData>> byGreen : byRed.values()) {
-                for (Map<Object, TextureData> byBlue : byGreen.values()) {
-                    distinct.addAll(byBlue.values());
-                }
-            }
+        distinct.addAll(textures.values());
+        for (MaskedTexture maskedTexture : maskedTextures.values()) {
+            distinct.add(maskedTexture.texture);
         }
         for (CanvasTexture canvasTexture : canvasTextures.values()) {
             distinct.add(canvasTexture.texture);
         }
         textures.clear();
+        maskedTextures.clear();
         canvasTextures.clear();
         drawnCanvases.clear();
         canvasPixels = null;
@@ -530,9 +542,9 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
 
     /**
      * Releases a texture created by {@link #createTexture} or {@link #createCanvasTexture}. Called once per texture by
-     * {@link #unloadTextures}, and for a canvas texture also at the start of an outermost {@link #render} when its
-     * canvas was not drawn in the previous frame. Called on the host's UI thread with the window's graphics context
-     * ready.
+     * {@link #unloadTextures}, or at the start of an outermost {@link #render} for the texture of a canvas or a
+     * recolored image that is no longer drawn, as described in the class documentation. Called on the host's UI thread
+     * with the window's graphics context ready.
      *
      * @param texture texture to release; never {@code null}
      */
@@ -558,8 +570,17 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
         return resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath;
     }
 
-    private static Object maskKey(Color mask) {
-        return mask == null ? NO_COLOR_KEY : mask;
+    private static <ValueType> ValueType findForNearestClass(Class<?> type,
+                                                             Map<? extends Class<?>, ValueType> registered,
+                                                             Map<Class<?>, ValueType> resolved) {
+        ValueType value = resolved.get(type);
+        for (Class<?> ancestor = type; value == null && ancestor != null; ancestor = ancestor.getSuperclass()) {
+            value = registered.get(ancestor);
+            if (value != null) {
+                resolved.put(type, value);
+            }
+        }
+        return value;
     }
 
     private ByteBuffer toRgba(Canvas.PixelUpdate pixels) {
@@ -573,12 +594,14 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
         return canvasPixels;
     }
 
-    private void releaseUndrawnCanvasTextures() {
-        if (canvasTextures.isEmpty()) {
-            drawnCanvases.clear();
-            return;
-        }
+    private void releaseUnusedTextures() {
         List<TextureData> unused = new ArrayList<>();
+        removeUndrawnCanvasTextures(unused);
+        removeSurplusMaskedTextures(unused);
+        deleteTextures(unused);
+    }
+
+    private void removeUndrawnCanvasTextures(List<TextureData> unused) {
         Iterator<Map.Entry<Canvas, CanvasTexture>> entries = canvasTextures.entrySet().iterator();
         while (entries.hasNext()) {
             Map.Entry<Canvas, CanvasTexture> entry = entries.next();
@@ -588,7 +611,21 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
             }
         }
         drawnCanvases.clear();
-        deleteTextures(unused);
+    }
+
+    private void removeSurplusMaskedTextures(List<TextureData> unused) {
+        int idle = 0;
+        for (MaskedTexture maskedTexture : maskedTextures.values()) {
+            if (maskedTexture.lastFrame == frame) {
+                break;
+            }
+            idle++;
+        }
+        Iterator<MaskedTexture> oldestFirst = maskedTextures.values().iterator();
+        for (int surplus = idle - MAX_IDLE_MASKED_TEXTURES; surplus > 0; surplus--) {
+            unused.add(oldestFirst.next().texture);
+            oldestFirst.remove();
+        }
     }
 
     private void deleteTextures(Collection<TextureData> textures) {
@@ -737,6 +774,17 @@ public abstract class ImGuiBackend implements Backend, RendererProvider {
         ImGui.image(id, middleWidth3, subImageResize.getY3(), u7, v2, u8, v3);
         ImGui.sameLine(subImageResize.getX7() + middleWidth3, 0);
         ImGui.image(id, subImageResize.getX9(), subImageResize.getY3(), u8, v2, u9, v3);
+    }
+
+    private record MaskedTextureKey(String path, Color maskedR, Color maskedG, Color maskedB) {}
+
+    private static final class MaskedTexture {
+        private final TextureData texture;
+        private long lastFrame;
+
+        private MaskedTexture(TextureData texture) {
+            this.texture = texture;
+        }
     }
 
     private static final class CanvasTexture {

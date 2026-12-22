@@ -132,6 +132,25 @@ class ImGuiBackendTest {
     }
 
     @Test
+    void shouldUseRegistrationsMadeAfterSubclassLookup() {
+        Button button = Button.buttonBuilder("button").size(10, 10).build();
+        Renderer<Panel> panelRenderer = new NoOpRenderer<>();
+        Renderer<Button> buttonRenderer = new NoOpRenderer<>();
+
+        backend.getRenderer(button);
+        backend.registerRenderer(Panel.class, panelRenderer);
+        Assertions.assertSame(panelRenderer, backend.getRenderer(button));
+        backend.registerRenderer(Button.class, buttonRenderer);
+        Assertions.assertSame(buttonRenderer, backend.getRenderer(button));
+
+        StyleApplier<ScrollbarStyle> scrollbarStyleApplier = new NoOpStyleApplier<>();
+        ScrollbarStyle style = ScrollbarStyle.builder().build();
+        backend.getStyleApplier(style);
+        backend.registerStyleApplier(ScrollbarStyle.class, scrollbarStyleApplier);
+        Assertions.assertSame(scrollbarStyleApplier, backend.getStyleApplier(style));
+    }
+
+    @Test
     void shouldReturnRegisteredStyleApplierAndReplaceBuiltIn() {
         StyleApplier<GaugeStyle> gaugeStyleApplier = new NoOpStyleApplier<>();
         StyleApplier<ScrollbarStyle> scrollbarStyleApplier = new NoOpStyleApplier<>();

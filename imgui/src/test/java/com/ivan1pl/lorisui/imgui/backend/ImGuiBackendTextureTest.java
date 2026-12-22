@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -94,6 +95,45 @@ class ImGuiBackendTextureTest {
         Assertions.assertEquals(4, backend.created.size());
         backend.unloadTextures();
         Assertions.assertEquals(4, backend.deleted.size());
+    }
+
+    @Test
+    void shouldReleaseOldestIdleMaskedTexturesBeyondLimitAndLoadThemAgain() {
+        backend.registerRenderer(Drawn.class, new DrawnRenderer());
+        Drawn unmasked = new Drawn(() -> load(null));
+        for (int i = 0; i < 40; i++) {
+            Color mask = new Color(0xFF000000 | i);
+            render(unmasked, new Drawn(() -> load(mask)));
+        }
+        render(unmasked);
+
+        // 40 masked textures are idle now, 32 of which are kept
+        render(unmasked);
+
+        Assertions.assertEquals(backend.created.subList(1, 9), backend.deleted);
+        load(new Color(0xFF000000 | 8));
+        Assertions.assertEquals(41, backend.created.size());
+        load(new Color(0xFF000000));
+        Assertions.assertEquals(42, backend.created.size());
+    }
+
+    @Test
+    void shouldKeepEveryMaskedTextureDrawnInPreviousFrame() {
+        backend.registerRenderer(Drawn.class, new DrawnRenderer());
+        Drawn drawAll = new Drawn(() -> {
+            for (int i = 0; i < 40; i++) {
+                load(new Color(0xFF000000 | i));
+            }
+        });
+
+        render(drawAll);
+        render(drawAll);
+        render(drawAll);
+
+        Assertions.assertEquals(40, backend.created.size());
+        Assertions.assertEquals(List.of(), backend.deleted);
+        backend.unloadTextures();
+        Assertions.assertEquals(40, backend.deleted.size());
     }
 
     @Test
@@ -335,6 +375,14 @@ class ImGuiBackendTextureTest {
         Assertions.assertTrue(thrown.getMessage().contains("canvas"), thrown.getMessage());
         Assertions.assertEquals(List.of(), backend.canvasCreated);
         Assertions.assertEquals(List.of(), backend.deleted);
+    }
+
+    private void load(Color mask) {
+        try {
+            backend.loadTexture("x.png", mask, null, null);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void render(Drawn... drawn) {

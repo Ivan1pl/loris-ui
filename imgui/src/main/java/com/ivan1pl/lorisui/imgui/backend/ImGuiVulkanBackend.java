@@ -31,9 +31,9 @@ import java.util.Set;
  * edited canvas costs one submission and one wait, together with a staging allocation, in every frame in which it is
  * drawn with changed pixels. That wait also waits for everything submitted to the queue before it, including the
  * frames still in flight, so frames with canvas edits run with one frame in flight. Unloading a texture, or
- * releasing the texture of a canvas that is no longer drawn, waits for the queue to go idle before the texture is
- * destroyed, once per texture. Submissions to the queue from other threads must not overlap LorisUI calls, as
- * described for the renderer.
+ * releasing the texture of a canvas or a recolored image that is no longer drawn, waits for the queue to go idle
+ * before the texture is destroyed, once per texture. Submissions to the queue from other threads must not overlap
+ * LorisUI calls, as described for the renderer.
  *
  * <p><b>Lifetime.</b> The backend does not own the device or the queue. The device must stay alive until every
  * texture the backend has loaded is released with {@link #unloadTextures()}, which the renderer does when it is

@@ -60,8 +60,11 @@ public interface RendererProvider {
     /**
      * Returns the texture for the given image resource recolored with the given channel masks, loading it only when
      * it is not loaded yet. Equal paths, with or without the leading {@code /}, and equal masks (compared with
-     * {@link Color#equals}) return the same texture until the backend's textures are unloaded. A {@code null} mask
-     * differs from any non-null mask. A failed load is not remembered, so the next request tries again.
+     * {@link Color#equals}) return the same texture while it is requested in every frame. The backend may release a
+     * texture that was not requested in the previous frame and load it again later, so request the texture in every
+     * frame that draws it. Every new combination of masks loads the image again, which is slow for large images whose
+     * masks change in every frame. A {@code null} mask differs from any non-null mask. A failed load is not remembered,
+     * so the next request tries again.
      *
      * <p>When any mask is non-null, every pixel is recolored with {@link Color#mask(Color, Color, Color)
      * Color.mask(maskedR, maskedG, maskedB)}; when all masks are {@code null}, the image is loaded unchanged.

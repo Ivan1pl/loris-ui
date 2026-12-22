@@ -59,6 +59,34 @@ class TextureMaskingTest {
         assertPixel(pixels, 3, 255, 255, 255, 180);
     }
 
+    @Test
+    void shouldMatchColorMaskForEveryCombinationOfNullMasks() {
+        int[] levels = {0, 1, 77, 128, 254, 255};
+        Color maskR = new Color(0.9f, 0.1f, 0.35f, 0.5f);
+        Color maskG = new Color(0.2f, 0.8f, 0.6f, 1f);
+        Color maskB = new Color(0f, 0.45f, 1f, 0.25f);
+
+        for (int nulls = 0; nulls < 8; nulls++) {
+            Color red = (nulls & 1) == 0 ? maskR : null;
+            Color green = (nulls & 2) == 0 ? maskG : null;
+            Color blue = (nulls & 4) == 0 ? maskB : null;
+            for (int r : levels) {
+                for (int g : levels) {
+                    for (int b : levels) {
+                        ByteBuffer pixels = pixels(r, g, b, 200);
+                        int expected = new Color(r / 255f, g / 255f, b / 255f, 200 / 255f).mask(red, green, blue)
+                                .getRGBA();
+
+                        TextureMasking.apply(pixels, 1, 1, red, green, blue);
+
+                        assertPixel(pixels, 0, expected >> 16 & 255, expected >> 8 & 255, expected & 255,
+                                expected >>> 24);
+                    }
+                }
+            }
+        }
+    }
+
     private static ByteBuffer pixels(int... channels) {
         ByteBuffer buffer = ByteBuffer.allocate(channels.length);
         for (int channel : channels) {

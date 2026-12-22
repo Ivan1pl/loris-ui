@@ -25,7 +25,8 @@ public class ImageRenderer extends Renderer<Image> {
             int flags = FLAGS_CHILD | WindowInputFlags.of(enableInput, ignoreMouseInput);
             String id = component.toString() + "_img";
             ImGui.beginChild(id, component.getWidth(), component.getHeight(), false, flags);
-            TextureData texture = rendererProvider.loadTexture(component.getImage());
+            TextureData texture = rendererProvider.loadTexture(component.getImage(), component.getRedColor(),
+                    component.getGreenColor(), component.getBlueColor());
             rendererProvider.renderTexture(texture.id(), component.getImageMode(), component.getWidth(),
                     component.getHeight(), texture.width(), texture.height());
             ImGui.endChild();
