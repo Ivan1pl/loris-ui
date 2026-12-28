@@ -37,7 +37,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.ivan1pl.loris-ui:loris-ui-jme3:1.0.0'   // or loris-ui-lwjgl
+    implementation 'com.ivan1pl.loris-ui:loris-ui-jme3:1.1.0'   // or loris-ui-lwjgl
 }
 ```
 
@@ -47,7 +47,7 @@ Maven:
 <dependency>
     <groupId>com.ivan1pl.loris-ui</groupId>
     <artifactId>loris-ui-jme3</artifactId> <!-- or loris-ui-lwjgl -->
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
